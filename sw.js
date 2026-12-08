@@ -1,7 +1,7 @@
-/* Parts PV Scanner - offline cache (v1.0, 08-Dec-2026).
+/* Parts PV Scanner - offline cache (v1.1, 08-Dec-2026).
    Keeps the page, the libraries and the barcode reader on the phone after the first visit,
    so counting works in a parts store with no signal. Change CACHE whenever any of these files change. */
-const CACHE = "partspv-v1.0";
+const CACHE = "partspv-v1.1";
 const FILES = [
   "./", "index.html",
   "lib/xlsx.full.min.js", "lib/jszip.min.js", "lib/zxing-reader.js", "lib/zxing_reader.wasm"

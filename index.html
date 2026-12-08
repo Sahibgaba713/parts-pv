@@ -120,11 +120,19 @@ h2{font-size:15px;margin:0 0 10px}
         <button data-v="handover">Continue (handover)</button>
       </div>
       <label for="article">Your name</label>
-      <input id="article" placeholder="Name of the person counting" autocomplete="name">
+      <div class="row">
+        <input id="article" placeholder="Name of the person counting" autocomplete="name">
+        <button class="btn ghost hidden" id="btnClearName" style="flex:0 0 auto;width:auto;padding:8px 14px">Clear</button>
+      </div>
       <div id="locWrap">
         <label for="location">Location</label>
         <select id="location"></select>
         <input id="locOther" class="hidden" placeholder="Type the location name" style="margin-top:8px">
+        <button class="hidden" id="btnLocEdit" style="background:none;color:var(--muted);padding:6px 0;font-weight:500;font-size:13px;text-decoration:underline">Remove a saved location</button>
+        <div id="locEdit" class="hidden" style="margin-top:6px">
+          <div class="chips" id="locChips"></div>
+          <p class="hint">Tap × to remove a location from this phone's list. Counts already made are not affected.</p>
+        </div>
       </div>
       <label for="dposFile">DPOS stock Excel (the NON MOVING sheet is used)</label>
       <input id="dposFile" type="file" accept=".xlsx,.xls,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel">
@@ -282,7 +290,7 @@ h2{font-size:15px;margin:0 0 10px}
 <script src="lib/zxing-reader.js"></script>
 <script>
 "use strict";
-const APP_VERSION = "v1.0 (08-Dec-2026)";
+const APP_VERSION = "v1.1 (08-Dec-2026)";
 /* No client or location names live in this file (it is hosted publicly). Each phone remembers what its user typed. */
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, "0");
@@ -446,7 +454,22 @@ function fillLocations(){
   $("location").innerHTML = locs.map(l => `<option>${esc(l)}</option>`).join("") + `<option value="__other">${locs.length ? "New location…" : "Type the location name…"}</option>`;
   if (last && locs.includes(last)) $("location").value = last;
   $("locOther").classList.toggle("hidden", $("location").value !== "__other");
+  $("btnLocEdit").classList.toggle("hidden", !locs.length);
+  if (!locs.length) $("locEdit").classList.add("hidden");
+  $("locChips").innerHTML = locs.map((l, i) => `<span class="chip">${esc(l)} <b data-i="${i}" role="button" aria-label="Remove ${esc(l)}" style="opacity:.6;padding-left:4px">×</b></span>`).join("");
 }
+/* v1.1: remove a typo / test location from this phone's list; clear the remembered name */
+$("btnLocEdit").onclick = () => $("locEdit").classList.toggle("hidden");
+$("locChips").addEventListener("click", e => {
+  const i = e.target.dataset.i; if (i === undefined) return;
+  const locs = knownLocs(), gone = locs.splice(+i, 1)[0];
+  lsSet("ppv_locs", locs); if (lsGet("ppv_lastLoc") === gone) lsSet("ppv_lastLoc", null);
+  fillLocations(); if (locs.length) $("locEdit").classList.remove("hidden");
+  toast(`Removed ${gone}`);
+});
+function nameBtn(){ $("btnClearName").classList.toggle("hidden", !$("article").value); }
+$("article").addEventListener("input", nameBtn);
+$("btnClearName").onclick = () => { $("article").value = ""; try { localStorage.removeItem("ppv_article"); } catch(e) {} nameBtn(); $("article").focus(); };
 $("location").onchange = () => $("locOther").classList.toggle("hidden", $("location").value !== "__other");
 function locName(){ return $("location").value === "__other" ? $("locOther").value.trim() : $("location").value; }
 $("modeSeg").addEventListener("click", e => {
@@ -1124,6 +1147,7 @@ async function boot(){
   warmReader();
   fillLocations();
   try { $("article").value = localStorage.getItem("ppv_article") || ""; } catch(e) {}
+  nameBtn();
   PVS = (await getMeta("pvs")) || [];
   const expired = PVS.filter(p => p.finishedAt && Date.now() - p.finishedAt > KEEP_DAYS * 864e5);
   if (expired.length) await purgePvs(new Set(expired.map(p => p.id))).catch(() => {});
