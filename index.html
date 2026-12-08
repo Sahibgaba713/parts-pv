@@ -1,0 +1,1144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#123d3a">
+<title>Parts PV Scanner</title>
+<style>
+:root{
+  --bg:#f3f5f6; --card:#ffffff; --ink:#15202b; --muted:#5b6b78; --line:#d8e0e4;
+  --brand:#123d3a; --brand-ink:#ffffff; --accent:#d9631a; --ok:#1d7a46; --ok-bg:#e3f4ea;
+  --warn:#9a5b00; --warn-bg:#fff2d9; --bad:#b3261e; --bad-bg:#fde7e5; --chip:#e7edf0;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0f1517; --card:#182124; --ink:#e7edf0; --muted:#9aaab2; --line:#2a373b;
+    --brand:#1b5651; --chip:#243134; --ok-bg:#163525; --warn-bg:#3a2c10; --bad-bg:#3d1a18;
+    --ok:#6fd39b; --warn:#f0b75a; --bad:#ff8a80;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{min-height:100vh;padding-bottom:env(safe-area-inset-bottom)}
+header.bar{background:var(--brand);color:var(--brand-ink);padding:12px 16px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5}
+header.bar h1{font-size:17px;margin:0;font-weight:650;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header.bar .sub{font-size:12px;opacity:.8;display:block;font-weight:400}
+.wrap{max-width:560px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
+label:first-child{margin-top:0}
+input,select{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:11px 12px}
+input[type=file]{padding:8px;font-size:14px}
+input:focus,select:focus{outline:2px solid var(--accent);outline-offset:0;border-color:transparent}
+button{font:inherit;border:0;border-radius:10px;padding:13px 16px;cursor:pointer;font-weight:600}
+.btn{background:var(--brand);color:var(--brand-ink);width:100%}
+.btn.accent{background:var(--accent);color:#fff}
+.btn.ghost{background:var(--chip);color:var(--ink)}
+.btn.danger{background:var(--bad-bg);color:var(--bad)}
+.btn:disabled{opacity:.5}
+.row{display:flex;gap:10px}
+.row>*{flex:1}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:var(--chip);color:var(--ink);border-radius:999px;padding:8px 12px;font-size:14px;font-weight:500;cursor:pointer}
+.chip.on{background:var(--accent);color:#fff}
+.hint{font-size:13px;color:var(--muted);margin:8px 0 0}
+.hidden{display:none!important}
+h2{font-size:15px;margin:0 0 10px}
+.mono{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;letter-spacing:.03em}
+.seg{display:flex;background:var(--chip);border-radius:10px;padding:3px;margin-bottom:12px}
+.seg button{flex:1;background:transparent;color:var(--ink);padding:9px;font-weight:500;font-size:14px}
+.seg button.on{background:var(--card);box-shadow:0 1px 2px rgba(0,0,0,.15);font-weight:650}
+.msg{border-radius:8px;padding:10px 12px;font-size:14px;margin-top:10px}
+.msg.ok{background:var(--ok-bg);color:var(--ok)}
+.msg.warn{background:var(--warn-bg);color:var(--warn)}
+.msg.bad{background:var(--bad-bg);color:var(--bad)}
+.msg.info{background:var(--chip);color:var(--muted)}
+
+/* scan screen */
+#scan{background:#000;min-height:100vh;color:#fff;display:flex;flex-direction:column}
+#scan header.bar{background:rgba(0,0,0,.6)}
+.cam{position:relative;flex:1;min-height:360px;overflow:hidden;background:#000}
+.cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform-origin:50% 50%}
+.guide{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);width:88%;aspect-ratio:2.6/1;border:3px solid #fff;border-radius:10px;box-shadow:0 0 0 9999px rgba(0,0,0,.45)}
+.guide.hit{border-color:#3ddc84}
+.guide-tip{position:absolute;left:0;right:0;top:calc(42% + 90px);text-align:center;font-size:14px;opacity:.9;padding:0 16px}
+.camerr{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;font-size:15px}
+.zoombar{position:absolute;left:14px;right:14px;bottom:12px;display:flex;align-items:center;gap:10px;color:#fff;font-weight:700;font-size:14px;background:rgba(0,0,0,.45);border-radius:999px;padding:6px 14px}
+.zoombar input{flex:1;accent-color:var(--accent);padding:0;border:0;background:transparent}
+.status{font-size:13px;padding:6px 16px;background:#111;color:#bbb;min-height:28px}
+.ctrl{display:flex;align-items:center;gap:10px;padding:14px 16px calc(14px + env(safe-area-inset-bottom));background:#111}
+.side{background:#2a2f36;color:#fff;font-size:14px;padding:12px;border-radius:10px}
+.count{font-size:13px;opacity:.85;text-align:right;min-width:70px}
+
+/* bottom sheets */
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet .panel{background:var(--card);color:var(--ink);width:100%;max-width:560px;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:94vh;overflow:auto}
+.crop{width:100%;border-radius:8px;background:#000;display:block;max-height:110px;object-fit:contain}
+.pno{font-size:26px;font-weight:700;margin:10px 0 0}
+.pname{font-size:15px;color:var(--muted)}
+.sysq{display:flex;gap:10px;margin-top:10px}
+.sysq div{flex:1;background:var(--chip);border-radius:10px;padding:8px 10px;text-align:center}
+.sysq b{display:block;font-size:24px}
+.sysq span{font-size:12px;color:var(--muted)}
+.qty{display:flex;gap:8px;align-items:center;margin-top:6px}
+.qty button{width:56px;height:56px;font-size:26px;padding:0;background:var(--chip);color:var(--ink)}
+.qty input{flex:1;font-size:28px;font-weight:700;text-align:center;padding:8px}
+.res{max-height:46vh;overflow:auto;margin-top:8px}
+.item{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:6px;cursor:pointer}
+.item .p{font-weight:700}
+.item .n{font-size:13px;color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .q{font-weight:700;font-size:17px}
+.item .t{font-size:12px;color:var(--muted)}
+.tag{font-size:11px;padding:2px 7px;border-radius:999px;background:var(--chip);color:var(--muted);white-space:nowrap}
+.tag.m{background:var(--warn-bg);color:var(--warn)}
+.tag.d{background:var(--bad-bg);color:var(--bad)}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;text-align:center}
+.stats b{display:block;font-size:22px}
+.stats span{font-size:12px;color:var(--muted)}
+.photo-big{width:100%;border-radius:8px;display:block;margin-top:10px}
+.toast{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);background:#1d7a46;color:#fff;padding:10px 16px;border-radius:999px;font-weight:600;z-index:30;font-size:15px;box-shadow:0 4px 14px rgba(0,0,0,.3);white-space:nowrap}
+</style>
+</head>
+<body>
+
+<!-- ================= HOME ================= -->
+<section id="home">
+  <header class="bar"><h1>Parts PV Scanner<span class="sub">Spare parts physical verification</span></h1><span id="verTag" style="margin-left:auto;font-size:12px;opacity:.7"></span></header>
+  <div class="wrap">
+    <div class="msg bad hidden" id="storeMsg"></div>
+    <div class="msg info" id="readyMsg">Getting the barcode reader ready…</div>
+
+    <div id="pvListCard" class="hidden" style="margin-top:14px">
+      <h2>Counts on this phone</h2>
+      <div id="pvList"></div>
+    </div>
+
+    <div class="card" id="newCard" style="margin-top:14px">
+      <div class="seg" id="modeSeg">
+        <button data-v="new" class="on">Start a new count</button>
+        <button data-v="handover">Continue (handover)</button>
+      </div>
+      <label for="article">Your name</label>
+      <input id="article" placeholder="Name of the person counting" autocomplete="name">
+      <div id="locWrap">
+        <label for="location">Location</label>
+        <select id="location"></select>
+        <input id="locOther" class="hidden" placeholder="Type the location name" style="margin-top:8px">
+      </div>
+      <label for="dposFile">DPOS stock Excel (the NON MOVING sheet is used)</label>
+      <input id="dposFile" type="file" accept=".xlsx,.xls,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel">
+      <div class="msg info hidden" id="dposMsg"></div>
+      <div id="hoWrap" class="hidden">
+        <label for="hoFile">Count Excel from the previous person (one or more)</label>
+        <input id="hoFile" type="file" multiple accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+        <div class="msg info hidden" id="hoMsg"></div>
+      </div>
+      <button class="btn accent" id="btnStart" style="margin-top:16px">Start counting</button>
+      <p class="hint" id="startWarn"></p>
+    </div>
+
+    <div id="finishedCard" class="hidden">
+      <h2>Recently finished</h2>
+      <p class="hint" style="margin:0 0 8px">Kept for 7 days in case a download went wrong, then removed automatically.</p>
+      <div id="finishedList"></div>
+    </div>
+
+    <div class="card" id="mergeCard">
+      <h2>Merge counts → draft annexure <span class="hint" style="font-weight:400">(on the laptop)</span></h2>
+      <label for="mDpos">DPOS stock Excel (same file the counts used)</label>
+      <input id="mDpos" type="file" accept=".xlsx,.xls,.xlsm">
+      <label for="mCounts">Count Excels from every article (select them all)</label>
+      <input id="mCounts" type="file" multiple accept=".xlsx,.xls">
+      <button class="btn" id="btnMerge" style="margin-top:14px">Make draft annexure</button>
+      <div class="msg info hidden" id="mergeMsg"></div>
+    </div>
+    <p class="hint" style="text-align:center">This page sends nothing to any server. The stock file, counts and photos stay on this device until you download them.</p>
+  </div>
+</section>
+
+<!-- ================= SCAN ================= -->
+<section id="scan" class="hidden">
+  <header class="bar">
+    <button class="side" id="btnHome1" style="background:rgba(255,255,255,.15)">⌂ Home</button>
+    <h1 id="scanTitle">Counting</h1>
+    <button class="side" id="btnToList" style="background:var(--accent);font-weight:700">Counts ›</button>
+  </header>
+  <div class="cam" id="cam">
+    <video id="video" playsinline muted autoplay></video>
+    <div class="guide" id="guide"></div>
+    <div class="guide-tip" id="guideTip">Hold the barcode inside the box. It reads by itself.</div>
+    <div class="camerr hidden" id="camErr"></div>
+    <div class="zoombar hidden" id="zoomBar"><span id="zoomVal">1×</span><input type="range" id="zoom" min="1" max="4" step="0.1" value="1" aria-label="Zoom"></div>
+  </div>
+  <div class="status" id="scanStatus">Starting the camera…</div>
+  <div class="ctrl">
+    <button class="side hidden" id="btnTorch">Torch</button>
+    <button class="side hidden" id="btnPhoto">Photo</button>
+    <button class="btn accent" id="btnType" style="flex:1">Type part no / name</button>
+    <div class="count" id="scanCount">0 parts</div>
+  </div>
+  <input type="file" id="fileCap" accept="image/*" capture="environment" class="hidden">
+</section>
+
+<!-- ================= COUNTS / FINISH ================= -->
+<section id="list" class="hidden">
+  <header class="bar">
+    <button class="side" id="btnHome2" style="background:rgba(255,255,255,.15)">⌂ Home</button>
+    <h1 id="listTitle">Counts</h1>
+    <button class="side" id="btnBackScan" style="background:rgba(255,255,255,.15)">‹ Scan</button>
+  </header>
+  <div class="wrap">
+    <div class="card">
+      <div class="stats">
+        <div><b id="stParts">0</b><span id="stPartsOf">parts counted</span></div>
+        <div><b id="stPcs">0</b><span>pieces counted</span></div>
+        <div><b id="stNil">0</b><span>not in list</span></div>
+        <div><b id="stEntries">0</b><span>entries</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Download (end of day / handover)</h2>
+      <button class="btn accent" id="btnZip">Download count Excel + photos (zip)</button>
+      <button class="btn ghost" id="btnXlsx" style="margin-top:8px">Count Excel only (for handover)</button>
+      <div class="msg ok hidden" id="dlDone"></div>
+      <label id="dlCheckWrap" class="hidden" style="display:flex;gap:10px;align-items:flex-start;font-weight:500;margin-top:10px;color:var(--ink)">
+        <input type="checkbox" id="dlCheck" style="width:22px;height:22px;flex:0 0 auto;margin-top:1px">
+        <span>I opened Files → Downloads and the zip is there</span>
+      </label>
+      <p class="hint">Next person continues from the count Excel: Home → Continue (handover). All count Excels go to the laptop for Merge.</p>
+      <p class="hint" id="dlInfo"></p>
+    </div>
+    <div class="card">
+      <h2>Finish</h2>
+      <p class="hint" style="margin-top:0" id="finishHint">Download first. Finishing moves this count to "Recently finished" on Home, kept 7 days.</p>
+      <button class="btn danger" id="btnFinish" style="margin-top:10px">Finish this count</button>
+    </div>
+    <input id="listSearch" placeholder="Search part no or name in the counts" style="margin-bottom:10px">
+    <div id="entries"></div>
+  </div>
+</section>
+
+<!-- ================= PART CARD (after a scan / pick / edit) ================= -->
+<div class="sheet hidden" id="card">
+  <div class="panel">
+    <img class="crop hidden" id="cardCrop" alt="Barcode">
+    <div id="cardCand" class="hidden">
+      <div class="msg warn" id="candMsg"></div>
+      <div class="res" id="candList"></div>
+    </div>
+    <div id="cardBody">
+      <div class="pno mono" id="cardPno"></div>
+      <div class="pname" id="cardName"></div>
+      <div id="nilWrap" class="hidden">
+        <label for="nilPno">Part no (if known)</label>
+        <input id="nilPno" class="mono" autocapitalize="characters" spellcheck="false" autocomplete="off">
+        <label for="nilName">Part name</label>
+        <input id="nilName" autocapitalize="characters" autocomplete="off" placeholder="e.g. ANTENNA ASSY-SMARTKEY">
+      </div>
+      <div class="sysq" id="sysq">
+        <div><b id="sysQty">0</b><span>System qty</span></div>
+        <div><b id="doneQty">0</b><span>Counted so far</span></div>
+      </div>
+      <div class="msg info" id="cardMsg"></div>
+      <label for="qtyIn" id="qtyLbl">Qty counted now</label>
+      <div class="qty">
+        <button id="qMinus" aria-label="Less">−</button>
+        <input id="qtyIn" inputmode="decimal" autocomplete="off">
+        <button id="qPlus" aria-label="More">+</button>
+      </div>
+      <img class="photo-big hidden" id="cardPhoto" alt="Photo">
+      <div class="row" style="margin-top:14px">
+        <button class="btn ghost" id="btnCardCancel">Cancel</button>
+        <button class="btn accent" id="btnCardSave">Save</button>
+      </div>
+      <button class="btn danger hidden" id="btnCardDel" style="margin-top:10px">Delete this entry</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= TYPE / SEARCH ================= -->
+<div class="sheet hidden" id="search">
+  <div class="panel">
+    <div class="row" style="align-items:center"><h2 style="margin:0">Find the part</h2><button class="btn ghost" id="btnSearchClose" style="flex:0 0 auto;width:auto;padding:8px 14px">Close</button></div>
+    <input id="q" placeholder="Type part no or part name" autocomplete="off" autocapitalize="characters" spellcheck="false" style="margin-top:10px">
+    <div class="res" id="qRes"></div>
+    <button class="btn ghost" id="btnNil" style="margin-top:10px">Not in the list → add it (part no or name)</button>
+  </div>
+</div>
+
+<!-- confirm dialog (no browser pop-ups) -->
+<div class="sheet hidden" id="confirmBox">
+  <div class="panel">
+    <h2 id="confirmTitle"></h2>
+    <p id="confirmText" style="margin:0 0 14px"></p>
+    <div class="row"><button class="btn ghost" id="confirmNo">Cancel</button><button class="btn danger" id="confirmYes">Yes</button></div>
+  </div>
+</div>
+
+<!-- libraries are kept in this site (lib/) and cached on the phone by sw.js, so the page works with no signal -->
+<script src="lib/xlsx.full.min.js"></script>
+<script src="lib/jszip.min.js"></script>
+<script src="lib/zxing-reader.js"></script>
+<script>
+"use strict";
+const APP_VERSION = "v1.0 (08-Dec-2026)";
+/* No client or location names live in this file (it is hosted publicly). Each phone remembers what its user typed. */
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, "0");
+const esc = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function lsGet(k){ try { return JSON.parse(localStorage.getItem(k) || "null"); } catch(e) { return null; } }
+function lsSet(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e) {} }
+function hhmm(t){ const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function dmy(t){ const d = new Date(t); return `${pad(d.getDate())}-${pad(d.getMonth()+1)}-${d.getFullYear()}`; }
+function dmyShort(t){ const d = new Date(t); return `${pad(d.getDate())}-${pad(d.getMonth()+1)}-${String(d.getFullYear()).slice(2)}`; }
+function fname(s){ return String(s).replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim(); }
+function safe(s){ return String(s).replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
+const norm = s => String(s == null ? "" : s).toUpperCase().replace(/[^A-Z0-9]/g, "");
+const num = v => typeof v === "number" ? v : (parseFloat(String(v == null ? "" : v).replace(/,/g, "")) || 0);
+const r2 = v => Math.round(v * 100) / 100;
+const fmtQ = v => (Math.round(v * 1000) / 1000).toString();
+function show(id){ ["home","scan","list"].forEach(s => $(s).classList.toggle("hidden", s !== id)); window.scrollTo(0,0); }
+function toast(t){ const e = document.createElement("div"); e.className = "toast"; e.textContent = t; document.body.appendChild(e); setTimeout(() => e.remove(), 1500); }
+function ask(title, text, yes = "Yes"){
+  return new Promise(res => {
+    $("confirmTitle").textContent = title; $("confirmText").textContent = text; $("confirmYes").textContent = yes;
+    $("confirmBox").classList.remove("hidden");
+    const done = v => { $("confirmBox").classList.add("hidden"); $("confirmYes").onclick = $("confirmNo").onclick = null; res(v); };
+    $("confirmYes").onclick = () => done(true); $("confirmNo").onclick = () => done(false);
+  });
+}
+$("verTag").textContent = APP_VERSION.split(" ")[0];
+
+/* ================================================================ storage (IndexedDB) */
+let db = null;
+function openDB(){
+  return new Promise(res => {
+    try {
+      const rq = indexedDB.open("parts-pv-scanner", 1);
+      rq.onupgradeneeded = () => { const d = rq.result; d.createObjectStore("meta"); d.createObjectStore("rows", { keyPath: "id", autoIncrement: true }); };
+      rq.onsuccess = () => { db = rq.result; res(true); };
+      rq.onerror = () => res(false);
+    } catch (e) { res(false); }
+  });
+}
+const mem = { meta: {}, rows: [], next: 1 };
+function tx(store, mode, fn){
+  return new Promise((res, rej) => {
+    try { const t = db.transaction(store, mode); const r = fn(t.objectStore(store)); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error);
+          t.onabort = () => rej(t.error || new Error("the phone's storage is full or blocked")); }
+    catch (e) { rej(e); }
+  });
+}
+function storeProblem(text){ const m = $("storeMsg"); m.textContent = text; m.classList.remove("hidden"); }
+async function getMeta(k){ if (!db) return mem.meta[k]; try { return await tx("meta","readonly", s => s.get(k)); } catch(e){ return mem.meta[k]; } }
+async function setMeta(k, v){
+  if (!db) { mem.meta[k] = v; return; }
+  try { await tx("meta","readwrite", s => s.put(v, k)); }
+  catch(e){ mem.meta[k] = v; storeProblem("Couldn't save on this phone (" + e.message + "). Free up space, then download what you have."); throw e; }
+}
+async function delMeta(k){ if (!db) { delete mem.meta[k]; return; } try { await tx("meta","readwrite", s => s.delete(k)); } catch(e) {} }
+async function everyRow(){
+  if (!db) return mem.rows.slice();
+  try { const r = await tx("rows","readonly", s => s.getAll()); return (r || []).sort((a,b) => a.id - b.id); } catch(e){ return mem.rows.slice(); }
+}
+async function getRow(id){ if (!db) return mem.rows.find(r => r.id === id); try { return await tx("rows","readonly", s => s.get(id)); } catch(e){ return null; } }
+/* iPhone (WebKit): a photo read back from storage dies once its record is re-saved - copy the bytes to memory before every save */
+async function detachPhoto(row){
+  const b = row && row.photoBlob; if (!b) return;
+  try { row.photoBlob = new Blob([await b.arrayBuffer()], { type: b.type || "image/jpeg" }); }
+  catch (e) { const fresh = row.id ? await getRow(row.id) : null; if (fresh && fresh.photoBlob) try { row.photoBlob = new Blob([await fresh.photoBlob.arrayBuffer()], { type: "image/jpeg" }); } catch (e2) {} }
+}
+async function putRow(row){
+  if (!db) { if (!row.id) row.id = mem.next++; const i = mem.rows.findIndex(r => r.id === row.id); i >= 0 ? mem.rows[i] = row : mem.rows.push(row); return row.id; }
+  await detachPhoto(row);
+  const id = await tx("rows","readwrite", s => s.put(row)); if (!row.id) row.id = id;
+  return row.id;
+}
+async function delRowHard(id){ if (!db) { mem.rows = mem.rows.filter(r => r.id !== id); return; } await tx("rows","readwrite", s => s.delete(id)); }
+
+/* ================================================================ DPOS stock file */
+/* NON MOVING sheet: header row has "PART NO"; system qty = sum of every "... QTY" column (the age buckets);
+   rate = "VALUE" (per piece). Checked 08-Dec-2026: qty x VALUE = TOT VALUE on every row. */
+function readWorkbook(file){
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = () => { try { res(XLSX.read(new Uint8Array(fr.result), { type: "array", cellDates: true })); } catch (e) { rej(new Error("Couldn't open this file as Excel.")); } };
+    fr.onerror = () => rej(new Error("Couldn't read the file."));
+    fr.readAsArrayBuffer(file);
+  });
+}
+function cellText(c){ if (!c) return ""; if (c.t === "n") return (c.w != null ? String(c.w) : String(c.v)).trim(); return String(c.v == null ? "" : c.v).trim(); }
+function parseDpos(wb, fileName){
+  const sh = wb.SheetNames.find(n => n.trim().toUpperCase() === "NON MOVING") || wb.SheetNames.find(n => /NON\s*-?\s*MOV/i.test(n));
+  if (!sh) throw new Error(`No "NON MOVING" sheet in ${fileName}. Attach the DPOS stock Excel.`);
+  const ws = wb.Sheets[sh]; if (!ws["!ref"]) throw new Error("The NON MOVING sheet is empty.");
+  const R = XLSX.utils.decode_range(ws["!ref"]);
+  let hr = -1, H = [];
+  for (let r = R.s.r; r <= Math.min(R.e.r, R.s.r + 20) && hr < 0; r++) {
+    const hs = []; for (let c = R.s.c; c <= R.e.c; c++) hs[c] = cellText(ws[XLSX.utils.encode_cell({ r, c })]).toUpperCase();
+    if (hs.includes("PART NO")) { hr = r; H = hs; }
+  }
+  if (hr < 0) throw new Error('Couldn\'t find the "PART NO" header in the NON MOVING sheet.');
+  const cP = H.indexOf("PART NO"), cN = H.indexOf("PART NAME"), cV = H.indexOf("VALUE"), cT = H.indexOf("TOT VALUE");
+  const cQ = []; H.forEach((h, i) => { if (/\bQTY\b/.test(h)) cQ.push(i); });
+  if (cV < 0 || !cQ.length) throw new Error('The NON MOVING sheet has no "VALUE" or "QTY" columns - is this the DPOS stock file?');
+  const parts = [], seen = new Set(); let tq = 0, tv = 0, totMismatch = 0, dupes = 0;
+  for (let r = hr + 1; r <= R.e.r; r++) {
+    const g = c => ws[XLSX.utils.encode_cell({ r, c })];
+    const pn = cellText(g(cP)).toUpperCase(); if (!pn) continue;
+    const qty = cQ.reduce((s, c) => s + num(g(c) && g(c).v), 0), rate = num(g(cV) && g(cV).v);
+    const name = cN >= 0 ? cellText(g(cN)) : "";
+    if (cT >= 0 && Math.abs(qty * rate - num(g(cT) && g(cT).v)) > 1) totMismatch++;
+    if (seen.has(norm(pn))) dupes++; seen.add(norm(pn));
+    parts.push({ p: pn, n: name, q: qty, r: rate });
+    tq += qty; tv += qty * rate;
+  }
+  if (!parts.length) throw new Error("No parts found in the NON MOVING sheet.");
+  return { file: fileName, sheet: sh, parts, count: parts.length, qty: r2(tq), value: r2(tv), totMismatch, dupes };
+}
+const inr = v => "₹" + (Math.abs(v) >= 1e5 ? (v / 1e5).toFixed(2) + "L" : Math.round(v).toLocaleString("en-IN"));
+function dposLine(d){ return `${d.count.toLocaleString("en-IN")} parts · ${fmtQ(d.qty)} pcs · ${inr(d.value)}`; }
+
+/* lookup index for the open count */
+let PARTS = [], PMAP = new Map();
+function setParts(list){ PARTS = list || []; PMAP = new Map(); PARTS.forEach(x => { const k = norm(x.p); if (!PMAP.has(k)) PMAP.set(k, x); }); }
+/* label barcode reads "9522429050     001": part no, spaces, pack qty. Keep the first word only - pack qty is never used. */
+function codeFromBarcode(text){ return String(text || "").trim().split(/\s+/)[0].toUpperCase(); }
+function matchCode(code){
+  const k = norm(code); if (!k) return { exact: null, cands: [] };
+  const ex = PMAP.get(k); if (ex) return { exact: ex, cands: [] };
+  let cands = [];
+  if (k.length >= 8) cands = PARTS.filter(x => { const n = norm(x.p); return (n.startsWith(k) || (k.startsWith(n) && n.length >= 8)); });
+  return { exact: null, cands: cands.slice(0, 8) };
+}
+function searchParts(q){
+  const k = norm(q); if (!k) return [];
+  const words = String(q).toUpperCase().split(/\s+/).filter(Boolean);
+  const byNo = [], byName = [];
+  for (const x of PARTS) {
+    const n = norm(x.p);
+    if (n.startsWith(k)) byNo.push([0, x]); else if (k.length >= 3 && n.includes(k)) byNo.push([1, x]);
+    else if (words.length && words.every(w => x.n.toUpperCase().includes(w))) byName.push([2, x]);
+  }
+  return byNo.concat(byName).sort((a, b) => a[0] - b[0]).slice(0, 40).map(a => a[1]);
+}
+
+/* ================================================================ state */
+let S = null;        // open count {id, location, article, dpos:{file,sheet,count,qty,value}, started, dl, editedAt, finishedAt}
+let ROWS = [];       // its entries (deleted ones stay as markers so a merge drops them everywhere)
+let PVS = [];
+const live = () => ROWS.filter(r => !r.deleted);
+async function saveS(){ const i = PVS.findIndex(p => p.id === S.id); i >= 0 ? PVS[i] = S : PVS.push(S); await setMeta("pvs", PVS); }
+async function openPv(id){
+  S = PVS.find(p => p.id === id) || null; if (!S) return;
+  ROWS = (await everyRow()).filter(r => r.pv === id);
+  setParts((await getMeta("parts|" + id)) || []);
+}
+function newEid(){ return `${safe(S.article).slice(0, 8).toUpperCase() || "X"}-${Date.now().toString(36).toUpperCase()}${Math.random().toString(36).slice(2, 5).toUpperCase()}`; }
+
+/* ================================================================ home */
+const KEEP_DAYS = 7;
+let mode = "new", pickedDpos = null, pickedHo = null;
+function knownLocs(){ return lsGet("ppv_locs") || []; }
+function fillLocations(){
+  const locs = knownLocs(), last = lsGet("ppv_lastLoc");
+  $("location").innerHTML = locs.map(l => `<option>${esc(l)}</option>`).join("") + `<option value="__other">${locs.length ? "New location…" : "Type the location name…"}</option>`;
+  if (last && locs.includes(last)) $("location").value = last;
+  $("locOther").classList.toggle("hidden", $("location").value !== "__other");
+}
+$("location").onchange = () => $("locOther").classList.toggle("hidden", $("location").value !== "__other");
+function locName(){ return $("location").value === "__other" ? $("locOther").value.trim() : $("location").value; }
+$("modeSeg").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return; mode = b.dataset.v;
+  [...$("modeSeg").children].forEach(x => x.classList.toggle("on", x === b));
+  $("hoWrap").classList.toggle("hidden", mode !== "handover");
+  $("locWrap").classList.toggle("hidden", mode === "handover");
+  $("btnStart").textContent = mode === "handover" ? "Continue counting" : "Start counting";
+  $("startWarn").textContent = "";
+});
+function boxMsg(id, kind, text){ const m = $(id); m.className = "msg " + kind; m.textContent = text; m.classList.remove("hidden"); }
+$("dposFile").onchange = async e => {
+  pickedDpos = null; const f = e.target.files[0]; if (!f) return $("dposMsg").classList.add("hidden");
+  boxMsg("dposMsg", "info", "Reading the stock file…");
+  try {
+    const d = parseDpos(await readWorkbook(f), f.name); pickedDpos = d;
+    const extra = (d.totMismatch ? ` · ${d.totMismatch} rows where qty × rate ≠ TOT VALUE` : "") + (d.dupes ? ` · ${d.dupes} repeated part nos` : "");
+    boxMsg("dposMsg", extra ? "warn" : "ok", `✓ ${d.sheet}: ${dposLine(d)}${extra}`);
+  } catch (err) { boxMsg("dposMsg", "bad", err.message); }
+};
+$("hoFile").onchange = async e => {
+  pickedHo = null; const fs = [...e.target.files]; if (!fs.length) return $("hoMsg").classList.add("hidden");
+  try {
+    const files = []; for (const f of fs) files.push(Object.assign(readCountFile(await readWorkbook(f)), { file: f.name }));
+    const merged = mergeEntries(files), lv = merged.filter(r => !r.deleted);
+    const locs = [...new Set(files.map(x => x.info.location).filter(Boolean))], arts = [...new Set(lv.map(r => r.article))];
+    pickedHo = { files, merged, location: locs[0] || "" };
+    boxMsg("hoMsg", locs.length > 1 ? "warn" : "ok", `✓ ${lv.length} entries by ${arts.join(", ") || "-"} · location ${locs.join(" / ") || "?"}${locs.length > 1 ? " - the files are from DIFFERENT locations" : ""}`);
+  } catch (err) { boxMsg("hoMsg", "bad", err.message); }
+};
+$("btnStart").onclick = async () => {
+  const w = t => ($("startWarn").textContent = t);
+  const article = $("article").value.trim(); if (!article) return w("Enter your name.");
+  if (!pickedDpos) return w("Attach the DPOS stock Excel.");
+  let loc = mode === "new" ? locName() : (pickedHo && pickedHo.location);
+  if (mode === "new" && !loc) return w("Pick or type the location.");
+  if (mode === "handover") {
+    if (!pickedHo) return w("Attach the previous person's count Excel.");
+    if (!loc) return w("The count Excel has no location - is it from this app?");
+    const i0 = pickedHo.files[0].info;
+    if (i0.dposParts && (+i0.dposParts !== pickedDpos.count || Math.abs(+i0.dposValue - pickedDpos.value) > 1))
+      if (!(await ask("Different stock file?", `The count was made on a stock file with ${i0.dposParts} parts / ${inr(+i0.dposValue)}; this one has ${pickedDpos.count} / ${inr(pickedDpos.value)}. Use the same DPOS file as the previous person.`, "Continue anyway"))) return;
+  }
+  try { localStorage.setItem("ppv_article", article); } catch(e) {}
+  const locs = knownLocs(); if (!locs.includes(loc)) { locs.push(loc); lsSet("ppv_locs", locs); } lsSet("ppv_lastLoc", loc);
+  const d = pickedDpos;
+  S = { id: Date.now(), location: loc, article, dpos: { file: d.file, sheet: d.sheet, count: d.count, qty: d.qty, value: d.value }, started: Date.now(), handover: mode === "handover" };
+  try {
+    await setMeta("parts|" + S.id, d.parts);
+    ROWS = [];
+    if (mode === "handover") for (const r of pickedHo.merged) { const row = { ...r, pv: S.id, imported: true, photoBlob: null }; delete row.id; await putRow(row); ROWS.push(row); }
+    await saveS();
+  } catch (e) { return w("Couldn't save on this phone: " + e.message); }
+  setParts(d.parts);
+  $("dposFile").value = ""; $("hoFile").value = ""; pickedDpos = pickedHo = null; $("dposMsg").classList.add("hidden"); $("hoMsg").classList.add("hidden");
+  startScan();
+};
+async function renderHome(){
+  const all = await everyRow(), cnt = {};
+  all.forEach(r => { if (!r.deleted) cnt[r.pv] = (cnt[r.pv] || 0) + 1; });
+  const open = PVS.filter(p => !p.finishedAt), done = PVS.filter(p => p.finishedAt);
+  $("pvListCard").classList.toggle("hidden", !open.length);
+  $("pvList").innerHTML = open.slice().sort((a, b) => b.started - a.started).map(p => `
+    <div class="card" style="margin-bottom:10px">
+      <div style="font-weight:650">${esc(p.location)} · started ${dmy(p.started)}</div>
+      <div class="hint" style="margin:2px 0 10px">${cnt[p.id] || 0} entries · by ${esc(p.article)}${p.handover ? " (handover)" : ""}${p.dl && p.dl.at ? " · downloaded " + hhmm(p.dl.at) : ""}</div>
+      <div class="row"><button class="btn" data-go="scan" data-id="${p.id}">Continue</button><button class="btn ghost" data-go="list" data-id="${p.id}">Counts</button></div>
+    </div>`).join("");
+  $("finishedCard").classList.toggle("hidden", !done.length);
+  $("finishedList").innerHTML = done.slice().sort((a, b) => b.finishedAt - a.finishedAt).map(p => {
+    const left = Math.max(0, Math.ceil(KEEP_DAYS - (Date.now() - p.finishedAt) / 864e5));
+    return `<div class="card" style="margin-bottom:10px">
+      <div style="font-weight:650">${esc(p.location)} · ${esc(p.article)}</div>
+      <div class="hint" style="margin:2px 0 10px">${cnt[p.id] || 0} entries · finished ${dmy(p.finishedAt)} ${hhmm(p.finishedAt)} · removed in ${left} day${left === 1 ? "" : "s"}${p.dl && p.dl.at ? "" : " · <b>never downloaded</b>"}</div>
+      <div class="row"><button class="btn ghost" data-restore="${p.id}">Restore</button><button class="btn danger" data-purge="${p.id}">Delete now</button></div>
+    </div>`; }).join("");
+}
+$("pvList").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-go]"); if (!b) return;
+  await openPv(+b.dataset.id); if (!S) return;
+  b.dataset.go === "scan" ? startScan() : openList();
+});
+async function purgePvs(ids){
+  for (const r of await everyRow()) if (ids.has(r.pv)) await delRowHard(r.id);
+  for (const id of ids) await delMeta("parts|" + id);
+  PVS = PVS.filter(p => !ids.has(p.id)); await setMeta("pvs", PVS);
+}
+$("finishedList").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-restore],button[data-purge]"); if (!b) return;
+  if (b.dataset.restore) { const p = PVS.find(x => x.id === +b.dataset.restore); if (p) { delete p.finishedAt; await setMeta("pvs", PVS); toast("Count restored"); } return renderHome(); }
+  const p = PVS.find(x => x.id === +b.dataset.purge); if (!p) return;
+  const warn = p.dl && p.dl.at ? "" : " It was NEVER downloaded - the counts and photos will be lost.";
+  if (!(await ask("Delete this count?", `${p.location} · ${p.article}: all entries and photos will be removed from this phone. This cannot be undone.${warn}`, "Confirm delete"))) return;
+  try { await purgePvs(new Set([p.id])); toast("Deleted"); } catch (err) { storeProblem("Could not delete: " + (err && err.message || err)); }
+  renderHome();
+});
+async function goHome(){ stopScan(); fillLocations(); $("startWarn").textContent = ""; await renderHome(); show("home"); }
+$("btnHome1").onclick = goHome; $("btnHome2").onclick = goHome;
+
+/* ================================================================ barcode reader (zxing-wasm, files in lib/) */
+let readerReady = null;
+function getReader(){
+  if (readerReady) return readerReady;
+  readerReady = (async () => {
+    if (!window.ZXingWASM) throw new Error("reader library did not load");
+    const wasmUrl = new URL("lib/zxing_reader.wasm", location.href).href;
+    await ZXingWASM.prepareZXingModule({ overrides: { locateFile: (p, prefix) => p.endsWith(".wasm") ? wasmUrl : prefix + p }, fireImmediately: true });
+    return true;
+  })();
+  readerReady.catch(() => { readerReady = null; });
+  return readerReady;
+}
+const READ_OPTS = { formats: ["Code128", "Code39"], tryHarder: true, tryRotate: true, tryInvert: false, maxNumberOfSymbols: 1 };
+async function readCanvas(canvas){
+  await getReader();
+  const id = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+  const res = await ZXingWASM.readBarcodes(id, READ_OPTS);
+  const hit = res.find(x => x.isValid && String(x.text).trim());
+  return hit ? String(hit.text) : null;
+}
+/* a whole photo: try it as is, then overlapping horizontal strips (a torn label read only once cropped, 08-Dec test) */
+async function readPhoto(full){
+  let t = await readCanvas(full); if (t) return t;
+  const W = full.width, H = full.height, sh = Math.round(H * 0.3);
+  for (let y = 0; y + sh <= H + 1; y += Math.round(H * 0.15)) {
+    const c = document.createElement("canvas"); c.width = W; c.height = Math.min(sh, H - y);
+    c.getContext("2d").drawImage(full, 0, y, W, c.height, 0, 0, W, c.height);
+    t = await readCanvas(c); if (t) return t;
+  }
+  return null;
+}
+async function warmReader(){
+  const m = $("readyMsg");
+  try {
+    await getReader();
+    let offline = false;
+    if ("serviceWorker" in navigator) { try { await Promise.race([navigator.serviceWorker.ready, new Promise((_, r) => setTimeout(r, 15000))]); offline = true; } catch(e) {} }
+    m.className = "msg ok"; m.textContent = offline ? "✓ Barcode reader ready - safe to go offline." : "✓ Barcode reader ready. Keep this tab open while counting.";
+  } catch (e) {
+    m.className = "msg warn"; m.textContent = "Barcode reader not ready - " + (navigator.onLine ? "it will retry when you start." : "no signal. Open this page once with signal first.");
+  }
+}
+
+/* ================================================================ camera */
+let stream = null, track = null, torchOn = false, wakeLock = null, zoomHw = null, zoomDigital = 1;
+async function startCamera(){
+  $("camErr").classList.add("hidden");
+  if (stream) return true;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return camFallback("Live camera isn't available here. Use Photo, or Type part no / name.");
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    $("video").srcObject = stream; await $("video").play().catch(() => {});
+    track = stream.getVideoTracks()[0];
+    try {
+      const caps = track.getCapabilities ? track.getCapabilities() : {};
+      $("btnTorch").classList.toggle("hidden", !caps.torch);
+      if (caps.focusMode && caps.focusMode.includes("continuous")) track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {});
+      setupZoom(caps);
+    } catch(e) { setupZoom({}); }
+    $("btnPhoto").classList.add("hidden");
+    return true;
+  } catch (e) { return camFallback("Camera permission was not given. Allow the camera for this page in the browser settings, or use Photo / Type."); }
+}
+function camFallback(msg){ $("camErr").textContent = msg; $("camErr").classList.remove("hidden"); $("guide").classList.add("hidden"); $("guideTip").classList.add("hidden"); $("zoomBar").classList.add("hidden"); $("btnPhoto").classList.remove("hidden"); setStatus(""); return false; }
+function stopCamera(){ if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; track = null; torchOn = false; zoomDigital = 1; $("video").style.transform = ""; releaseWake(); }
+function setupZoom(caps){
+  const z = $("zoom");
+  if (caps && caps.zoom && caps.zoom.max > caps.zoom.min) { zoomHw = caps.zoom; z.min = caps.zoom.min; z.max = Math.min(caps.zoom.max, 8); z.step = caps.zoom.step || 0.1; z.value = (track.getSettings && track.getSettings().zoom) || caps.zoom.min; }
+  else { zoomHw = null; z.min = 1; z.max = 4; z.step = 0.1; z.value = 1; }
+  zoomDigital = 1; showZoom(+z.value); $("zoomBar").classList.remove("hidden");
+}
+async function setZoom(v){
+  const z = $("zoom"); v = Math.max(+z.min, Math.min(+z.max, v)); z.value = v;
+  if (zoomHw && track) { try { await track.applyConstraints({ advanced: [{ zoom: v }] }); } catch(e) {} zoomDigital = 1; } else zoomDigital = v;
+  showZoom(v);
+}
+function showZoom(v){ $("video").style.transform = zoomDigital > 1 ? `scale(${zoomDigital})` : ""; $("zoomVal").textContent = (Math.round(v * 10) / 10) + "×"; }
+$("zoom").addEventListener("input", e => setZoom(+e.target.value));
+async function keepAwake(){ try { if ("wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen"); } catch(e) {} }
+function releaseWake(){ try { wakeLock && wakeLock.release(); } catch(e) {} wakeLock = null; }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && !$("scan").classList.contains("hidden")) { keepAwake(); if (!stream) startCamera(); } });
+$("btnTorch").onclick = () => { if (!track) return; torchOn = !torchOn; track.applyConstraints({ advanced: [{ torch: torchOn }] }).catch(() => {}); $("btnTorch").textContent = torchOn ? "Torch off" : "Torch"; };
+
+/* the full frame + the part inside the guide box (video uses object-fit: cover) */
+function grabFrame(){
+  const v = $("video"), vw = v.videoWidth, vh = v.videoHeight; if (!vw) return null;
+  const full = document.createElement("canvas"); full.width = vw; full.height = vh; full.getContext("2d").drawImage(v, 0, 0, vw, vh);
+  const cr = $("cam").getBoundingClientRect(), gr = $("guide").getBoundingClientRect();
+  const sc = Math.max(cr.width / vw, cr.height / vh) * zoomDigital, ox = (vw * sc - cr.width) / 2, oy = (vh * sc - cr.height) / 2;
+  const padX = gr.width * 0.05, padY = gr.height * 0.15;
+  let x = (gr.left - cr.left - padX + ox) / sc, y = (gr.top - cr.top - padY + oy) / sc, w = (gr.width + 2 * padX) / sc, h = (gr.height + 2 * padY) / sc;
+  x = Math.max(0, x); y = Math.max(0, y); w = Math.min(vw - x, w); h = Math.min(vh - y, h);
+  const k = Math.min(1, 1400 / w);
+  const crop = document.createElement("canvas"); crop.width = Math.round(w * k); crop.height = Math.round(h * k);
+  crop.getContext("2d").drawImage(full, x, y, w, h, 0, 0, crop.width, crop.height);
+  return { full, crop };
+}
+function frameNow(){ return stream ? grabFrame() : null; }
+
+/* ================================================================ scan loop */
+let loop = null, busy = false, lastCode = "", lastAt = 0;
+function setStatus(t){ $("scanStatus").textContent = t; }
+function updateCount(){
+  const counted = new Set(live().filter(r => r.inList).map(r => norm(r.partNo))).size;
+  $("scanCount").textContent = `${counted} / ${PARTS.length}`;
+}
+async function startScan(){
+  show("scan");
+  $("scanTitle").innerHTML = `${esc(S.location)}<span class="sub">${esc(S.article)} · ${esc(S.dpos.sheet)} · ${S.dpos.count} parts</span>`;
+  updateCount(); keepAwake();
+  setStatus("Getting the reader ready…");
+  getReader().then(() => setStatus("Point at the barcode on the label")).catch(() => setStatus("Barcode reader didn't load - use Type part no / name."));
+  await startCamera();
+  clearInterval(loop); loop = setInterval(tick, 200);
+}
+function stopScan(){ clearInterval(loop); loop = null; stopCamera(); }
+const sheetOpen = () => !$("card").classList.contains("hidden") || !$("search").classList.contains("hidden") || !$("confirmBox").classList.contains("hidden");
+async function tick(){
+  if (busy || !stream || sheetOpen() || $("scan").classList.contains("hidden") || !readerReady) return;
+  busy = true;
+  try {
+    const f = grabFrame(); if (!f) return;
+    const text = await readCanvas(f.crop);
+    if (!text || sheetOpen()) return;
+    const code = codeFromBarcode(text);
+    if (code === lastCode && Date.now() - lastAt < 2500) return;          // just closed the card for this label
+    $("guide").classList.add("hit"); setTimeout(() => $("guide").classList.remove("hit"), 400);
+    try { navigator.vibrate && navigator.vibrate(60); } catch(e) {}
+    onCode(text, f);
+  } catch (e) { setStatus("Reader problem: " + e.message); }
+  finally { busy = false; }
+}
+$("btnPhoto").onclick = () => $("fileCap").click();
+$("fileCap").onchange = async e => {
+  const file = e.target.files[0]; e.target.value = ""; if (!file) return;
+  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
+  const k = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+  const full = document.createElement("canvas"); full.width = Math.round(img.naturalWidth * k); full.height = Math.round(img.naturalHeight * k);
+  full.getContext("2d").drawImage(img, 0, 0, full.width, full.height);
+  setStatus("Reading the photo…");
+  let text = null; try { text = await readPhoto(full); } catch (er) {}
+  if (text) { setStatus("Point at the barcode on the label"); onCode(text, { full, crop: full }); }
+  else { setStatus("No barcode found in the photo. Type the part no or name instead."); pendingFrame = { full, crop: null }; openSearch(true); }
+};
+
+/* ================================================================ part card */
+let cur = null;   // {mode:'new'|'edit', how, barcode, part, nil, full, crop, row}
+function priorFor(part){ const k = norm(part.p); return live().filter(r => r.inList && norm(r.partNo) === k); }
+function onCode(text, f){
+  const code = codeFromBarcode(text), m = matchCode(code);
+  cur = { mode: "new", how: "Scan", barcode: String(text).trim(), code, full: f.full, crop: f.crop };
+  if (m.exact) { cur.part = m.exact; return openCard(); }
+  if (m.cands.length) return openCands(code, m.cands);
+  cur.nil = { p: code, n: "" }; openCard();
+}
+function openCands(code, cands){
+  $("cardCand").classList.remove("hidden"); $("cardBody").classList.add("hidden");
+  showCrop();
+  $("candMsg").textContent = `Barcode reads ${code}. Not an exact match - tap the right part, or Not in list.`;
+  $("candList").innerHTML = cands.map((x, i) => `<div class="item" data-i="${i}"><span class="p mono">${esc(x.p)}</span><span class="n">${esc(x.n)}</span><span class="t">sys ${fmtQ(x.q)}</span></div>`).join("")
+    + `<div class="item" data-i="nil"><span class="p">Not in list</span><span class="n">save as ${esc(code)}</span></div><div class="item" data-i="cancel"><span class="p">Cancel</span></div>`;
+  $("candList").onclick = e => {
+    const it = e.target.closest(".item"); if (!it) return;
+    if (it.dataset.i === "cancel") return closeCard();
+    if (it.dataset.i === "nil") cur.nil = { p: code, n: "" }; else cur.part = cands[+it.dataset.i];
+    openCard();
+  };
+  $("card").classList.remove("hidden");
+}
+function showCrop(){ if (cur.crop) { $("cardCrop").src = cur.crop.toDataURL("image/jpeg", 0.8); $("cardCrop").classList.remove("hidden"); } else $("cardCrop").classList.add("hidden"); }
+function openCard(){
+  $("cardCand").classList.add("hidden"); $("cardBody").classList.remove("hidden");
+  showCrop();
+  const isNil = !!cur.nil, edit = cur.mode === "edit";
+  $("nilWrap").classList.toggle("hidden", !isNil);
+  $("sysq").classList.toggle("hidden", isNil);
+  $("btnCardDel").classList.toggle("hidden", !edit);
+  $("cardPhoto").classList.add("hidden");
+  if (isNil) {
+    $("cardPno").textContent = edit ? "Not in list" : "Not in Non Moving list";
+    $("cardName").textContent = cur.how === "Scan" ? "Barcode read but this part is not in the stock list. It will go to the Not-in-list sheet." : "It will go to the Not-in-list sheet.";
+    $("nilPno").value = cur.nil.p || ""; $("nilName").value = cur.nil.n || "";
+  } else {
+    $("cardPno").textContent = cur.part.p; $("cardName").textContent = cur.part.n;
+    const prior = priorFor(cur.part).filter(r => !edit || r !== cur.row);
+    $("sysQty").textContent = fmtQ(cur.part.q);
+    $("doneQty").textContent = fmtQ(prior.reduce((s, r) => s + r.qty, 0));
+  }
+  $("qtyLbl").textContent = edit ? "Qty in this entry" : "Qty counted now";
+  $("qtyIn").value = edit ? fmtQ(cur.row.qty) : "";
+  $("btnCardSave").textContent = "Save";
+  cardMsg();
+  if (edit && cur.row.photoBlob) {
+    const im = $("cardPhoto"); let retried = false;
+    im.onerror = async () => { if (retried) return; retried = true; const fresh = await getRow(cur.row.id); if (fresh && fresh.photoBlob) { cur.row.photoBlob = fresh.photoBlob; im.src = URL.createObjectURL(fresh.photoBlob); } };
+    im.src = URL.createObjectURL(cur.row.photoBlob); im.classList.remove("hidden");
+  }
+  $("card").classList.remove("hidden");
+  if (isNil && !edit) setTimeout(() => ($("nilPno").value ? $("nilName") : $("nilPno")).focus(), 50);
+  else setTimeout(() => $("qtyIn").focus(), 50);
+}
+function cardMsg(){
+  const m = $("cardMsg"), set = (k, t) => { m.className = "msg " + k; m.textContent = t; };
+  const q = num($("qtyIn").value), edit = cur.mode === "edit";
+  if (cur.nil) {
+    if (!edit) { const k = norm($("nilPno").value), ex = k && PMAP.get(k); if (ex) return set("warn", `${ex.p} IS in the list (${ex.n}). Cancel and use Type part no to pick it.`); }
+    return set("warn", "Not in the list: enter the part no if you can read it, otherwise just the name, then the qty.");
+  }
+  const prior = priorFor(cur.part).filter(r => !edit || r !== cur.row);
+  const done = prior.reduce((s, r) => s + r.qty, 0), sys = cur.part.q;
+  if (!edit && prior.length) {
+    const last = prior[prior.length - 1];
+    set("bad", `Already counted: ${prior.map(r => `${fmtQ(r.qty)} at ${hhmm(r.time)} (${r.article})`).join(", ")}. Check it isn't the same stock, then add.`);
+    $("btnCardSave").textContent = q ? `Add → total ${fmtQ(done + q)}` : "Add to count";
+    return;
+  }
+  $("btnCardSave").textContent = "Save";
+  if (!q) return set("info", `Count the pieces and enter the qty. System qty is ${fmtQ(sys)}.`);
+  const tot = done + q;
+  if (tot < sys) set("warn", `Short by ${fmtQ(sys - tot)}. Ask the parts staff - it may be kept elsewhere.`);
+  else if (tot > sys) set("warn", `Excess by ${fmtQ(tot - sys)} over system qty. Recount before saving.`);
+  else set("ok", "Matches the system qty.");
+}
+$("qtyIn").addEventListener("input", cardMsg);
+$("nilPno").addEventListener("input", cardMsg);
+$("qMinus").onclick = () => { $("qtyIn").value = fmtQ(Math.max(0, num($("qtyIn").value) - 1)); cardMsg(); };
+$("qPlus").onclick = () => { $("qtyIn").value = fmtQ(num($("qtyIn").value) + 1); cardMsg(); };
+$("qtyIn").addEventListener("keydown", e => { if (e.key === "Enter") $("btnCardSave").click(); });
+function closeCard(){ if (cur && cur.code) { lastCode = cur.code; lastAt = Date.now(); } $("card").classList.add("hidden"); cur = null; }
+$("btnCardCancel").onclick = closeCard;
+
+/* evidence photo: full frame, max 1280 px, caption strip */
+function evidencePhoto(full, label, time){
+  return new Promise(res => {
+    if (!full) return res(null);
+    const sc = Math.min(1, 1280 / Math.max(full.width, full.height));
+    const w = Math.round(full.width * sc), h = Math.round(full.height * sc), strip = Math.max(30, Math.round(h * 0.06));
+    const c = document.createElement("canvas"); c.width = w; c.height = h + strip;
+    const g = c.getContext("2d"); g.drawImage(full, 0, 0, w, h);
+    g.fillStyle = "#000"; g.fillRect(0, h, w, strip);
+    g.fillStyle = "#fff"; g.font = `600 ${Math.round(strip * 0.45)}px sans-serif`; g.textBaseline = "middle";
+    g.fillText(`${label}  |  ${S.location}  |  ${dmy(time)} ${hhmm(time)}  |  ${S.article}`, 10, h + strip / 2);
+    c.toBlob(b => res(b), "image/jpeg", 0.72);
+  });
+}
+$("btnCardSave").onclick = async () => {
+  if (!cur) return;
+  const q = num($("qtyIn").value), edit = cur.mode === "edit";
+  if (!(q > 0) && !edit) { $("cardMsg").className = "msg bad"; $("cardMsg").textContent = "Enter the qty counted (more than 0)."; return; }
+  if (edit && !(q > 0)) { $("cardMsg").className = "msg bad"; $("cardMsg").textContent = "Qty must be more than 0. To remove the entry use Delete."; return; }
+  let partNo, partName, inList;
+  if (cur.nil) {
+    partNo = $("nilPno").value.trim().toUpperCase(); partName = $("nilName").value.trim().toUpperCase();
+    if (!partNo && !partName) { $("cardMsg").className = "msg bad"; $("cardMsg").textContent = "Enter the part no or the part name."; return; }
+    const ex = !edit && partNo && PMAP.get(norm(partNo)); if (ex) { cur.part = ex; cur.nil = null; openCard(); $("qtyIn").value = fmtQ(q); cardMsg(); return; }
+    inList = false;
+  } else { partNo = cur.part.p; partName = cur.part.n; inList = true; }
+  $("btnCardSave").disabled = true;
+  try {
+    const now = Date.now();
+    if (edit) {
+      Object.assign(cur.row, { qty: q, changed: now }); if (cur.nil) Object.assign(cur.row, { partNo, partName, how: partNo ? cur.row.how : "Name only" });
+      await putRow(cur.row);
+    } else {
+      const how = cur.how === "Scan" ? "Scan" : (inList || partNo ? "Typed" : "Name only");
+      const eid = newEid();
+      const row = { pv: S.id, eid, partNo, partName, inList, qty: q, how, barcode: cur.barcode || "", time: now, changed: now, article: S.article, location: S.location,
+                    photoName: "", photoBlob: await evidencePhoto(cur.full, `${partNo || partName} x ${fmtQ(q)}`, now) };
+      if (row.photoBlob) row.photoName = `${safe(partNo || partName).slice(0, 24)}_${eid}.jpg`;
+      await putRow(row); ROWS.push(row);
+    }
+    S.editedAt = now; await saveS();
+    const label = partNo || partName;
+    closeCard();
+    if (edit) renderList(); else { updateCount(); toast(`Saved ${label} × ${fmtQ(q)}`); }
+  } catch (e) { $("cardMsg").className = "msg bad"; $("cardMsg").textContent = "Couldn't save on this phone: " + e.message; }
+  finally { $("btnCardSave").disabled = false; }
+};
+$("btnCardDel").onclick = async () => {
+  if (!cur || cur.mode !== "edit") return;
+  const r = cur.row;
+  if (!(await ask("Delete this entry?", `${r.partNo || r.partName} × ${fmtQ(r.qty)} (${hhmm(r.time)}, ${r.article}) will be removed from the count.`, "Delete"))) return;
+  // kept as a "Deleted" marker so the merge also drops it from older handover files
+  Object.assign(r, { deleted: true, changed: Date.now(), photoBlob: null });
+  try { await putRow(r); S.editedAt = Date.now(); await saveS(); } catch (e) {}
+  closeCard(); renderList();
+};
+
+/* ================================================================ type / search */
+let pendingFrame = null;
+function openSearch(keepFrame){
+  if (!keepFrame) pendingFrame = frameNow();
+  $("q").value = ""; $("qRes").innerHTML = `<p class="hint">Type at least 3 characters of the part no, or words from the name (e.g. "relay power").</p>`;
+  $("search").classList.remove("hidden"); setTimeout(() => $("q").focus(), 50);
+}
+$("btnType").onclick = () => openSearch(false);
+$("btnSearchClose").onclick = () => $("search").classList.add("hidden");
+$("q").addEventListener("input", () => {
+  const v = $("q").value.trim();
+  if (norm(v).length < 3) { $("qRes").innerHTML = `<p class="hint">Type at least 3 characters.</p>`; return; }
+  const hits = searchParts(v);
+  $("qRes").innerHTML = hits.map((x, i) => { const done = priorFor(x).reduce((s, r) => s + r.qty, 0);
+    return `<div class="item" data-i="${i}"><span class="p mono">${esc(x.p)}</span><span class="n">${esc(x.n)}</span>${done ? `<span class="tag m">counted ${fmtQ(done)}</span>` : ""}</div>`; }).join("")
+    || `<p class="hint">Nothing in the list matches. Use "Not in the list" below.</p>`;
+  $("qRes").onclick = e => {
+    const it = e.target.closest(".item"); if (!it) return;
+    $("search").classList.add("hidden");
+    const f = pendingFrame || {};
+    cur = { mode: "new", how: "Typed", part: hits[+it.dataset.i], full: f.full || null, crop: null };
+    openCard();
+  };
+});
+$("btnNil").onclick = () => {
+  $("search").classList.add("hidden");
+  const v = $("q").value.trim().toUpperCase(), f = pendingFrame || {};
+  const looksNo = /\d/.test(v) && !/\s/.test(v);
+  cur = { mode: "new", how: "Typed", nil: { p: looksNo ? v : "", n: looksNo ? "" : v }, full: f.full || null, crop: null };
+  openCard();
+};
+
+/* ================================================================ counts screen */
+$("btnToList").onclick = () => openList();
+$("btnBackScan").onclick = () => startScan();
+function openList(){ stopScan(); show("list"); renderList(); }
+function renderList(){
+  $("listTitle").innerHTML = `Counts<span class="sub">${esc(S.location)} · ${esc(S.article)}</span>`;
+  showDownloaded();
+  const L = live(), inL = L.filter(r => r.inList);
+  $("stParts").textContent = new Set(inL.map(r => norm(r.partNo))).size;
+  $("stPartsOf").textContent = `of ${PARTS.length} parts counted`;
+  $("stPcs").textContent = fmtQ(L.reduce((s, r) => s + r.qty, 0));
+  $("stNil").textContent = L.filter(r => !r.inList).length;
+  $("stEntries").textContent = L.length;
+  const q = $("listSearch").value.trim().toUpperCase(), k = norm(q);
+  const multi = {}; inL.forEach(r => { const n = norm(r.partNo); multi[n] = (multi[n] || 0) + 1; });
+  const rows = L.slice().reverse().filter(r => !q || norm(r.partNo).includes(k) || String(r.partName).toUpperCase().includes(q));
+  $("entries").innerHTML = rows.slice(0, 300).map(r => `<div class="item" data-eid="${esc(r.eid)}">
+      <div style="flex:1;min-width:0"><div class="p mono">${esc(r.partNo || "—")}</div><div class="n">${esc(r.partName)}</div>
+      <div class="t">${hhmm(r.time)} ${dmyShort(r.time)} · ${esc(r.article)} ${!r.inList ? '<span class="tag m">Not in list</span>' : ""} ${r.how !== "Scan" ? `<span class="tag">${esc(r.how)}</span>` : ""} ${r.imported ? '<span class="tag">handover</span>' : ""} ${r.inList && multi[norm(r.partNo)] > 1 ? '<span class="tag d">counted twice+</span>' : ""}</div></div>
+      <span class="q">× ${fmtQ(r.qty)}</span></div>`).join("")
+    + (rows.length > 300 ? `<p class="hint">Showing the latest 300 - search to find others.</p>` : "")
+    || `<p class="hint" style="text-align:center">No entries${q ? " match" : " yet"}.</p>`;
+  const kb = L.reduce((s, r) => s + (r.photoBlob ? r.photoBlob.size : 0), 0) / 1024;
+  $("dlInfo").textContent = L.length ? `${L.filter(r => r.photoBlob).length} photos on this phone, about ${kb > 1024 ? (kb / 1024).toFixed(1) + " MB" : Math.round(kb) + " KB"}.` : "";
+}
+$("listSearch").addEventListener("input", renderList);
+$("entries").addEventListener("click", e => {
+  const it = e.target.closest(".item"); if (!it) return;
+  const r = live().find(x => x.eid === it.dataset.eid); if (!r) return;
+  const part = r.inList ? (PMAP.get(norm(r.partNo)) || { p: r.partNo, n: r.partName, q: 0 }) : null;
+  cur = { mode: "edit", row: r, how: r.how, part, nil: part ? null : { p: r.partNo, n: r.partName }, full: null, crop: null };
+  openCard();
+});
+
+/* ================================================================ count Excel (export / handover / merge) */
+const COLS = ["Entry ID", "Location", "Article", "Date", "Time", "Part No", "Part Name", "In list", "Qty", "Entered by", "Photo file", "Barcode text", "Status", "Time stamp", "Changed stamp"];
+function fileStem(){ return fname(`Parts PV count - ${S.location} - ${S.article} - ${dmyShort(Date.now())} ${hhmm(Date.now()).replace(":", "")}`); }
+function buildCountWorkbook(){
+  const aoa = [
+    ["Parts PV count (Non Moving)"],
+    [`Location: ${S.location}`],
+    [`Counted on this phone by: ${S.article}${S.handover ? " (continued from a handover)" : ""}`],
+    [`Stock file: ${S.dpos.file} · sheet ${S.dpos.sheet} · ${S.dpos.count} parts · ${fmtQ(S.dpos.qty)} pcs · value ${r2(S.dpos.value)}`],
+    [`Exported ${dmy(Date.now())} ${hhmm(Date.now())} · Parts PV Scanner ${APP_VERSION}`],
+    [],
+    COLS
+  ];
+  ROWS.forEach(r => aoa.push([r.eid, r.location || S.location, r.article, dmy(r.time), hhmm(r.time), r.partNo, r.partName, r.inList ? "Y" : "N", r.deleted ? 0 : r.qty, r.how,
+                              r.photoName || "", r.barcode || "", r.deleted ? "Deleted" : "", r.time, r.changed || r.time]));
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws["!cols"] = [18, 14, 14, 11, 6, 15, 32, 7, 6, 10, 34, 22, 8, 14, 14].map(w => ({ wch: w }));
+  const info = XLSX.utils.aoa_to_sheet([["Key", "Value"], ["app", "Parts PV Scanner " + APP_VERSION], ["location", S.location], ["article", S.article],
+    ["dposFile", S.dpos.file], ["dposSheet", S.dpos.sheet], ["dposParts", S.dpos.count], ["dposQty", S.dpos.qty], ["dposValue", r2(S.dpos.value)], ["exportedAt", Date.now()]]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Counts"); XLSX.utils.book_append_sheet(wb, info, "Info");
+  return XLSX.write(wb, { bookType: "xlsx", type: "array" });
+}
+function readCountFile(wb){
+  const ws = wb.Sheets["Counts"]; if (!ws || !ws["!ref"]) throw new Error('Not a count Excel from this app (no "Counts" sheet).');
+  const A = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: "" });
+  const hr = A.findIndex(r => String(r[0]).trim() === "Entry ID"); if (hr < 0) throw new Error("Count Excel header not found.");
+  const H = A[hr].map(h => String(h).trim()), c = n => H.indexOf(n);
+  const info = {};
+  if (wb.Sheets["Info"]) XLSX.utils.sheet_to_json(wb.Sheets["Info"], { header: 1, raw: true }).slice(1).forEach(r => { if (r[0]) info[r[0]] = r[1]; });
+  const entries = [];
+  for (const r of A.slice(hr + 1)) {
+    const eid = String(r[c("Entry ID")] || "").trim(); if (!eid) continue;
+    const time = num(r[c("Time stamp")]) || Date.now();
+    entries.push({ eid, location: String(r[c("Location")] || ""), article: String(r[c("Article")] || ""), partNo: String(r[c("Part No")] || "").trim().toUpperCase(),
+      partName: String(r[c("Part Name")] || "").trim(), inList: String(r[c("In list")]).trim().toUpperCase() === "Y", qty: num(r[c("Qty")]),
+      how: String(r[c("Entered by")] || ""), photoName: String(r[c("Photo file")] || ""), barcode: String(r[c("Barcode text")] || ""),
+      deleted: String(r[c("Status")] || "").trim().toLowerCase() === "deleted", time, changed: num(r[c("Changed stamp")]) || time });
+  }
+  return { info, entries };
+}
+/* the same entry can come in several files (handover chains): keep its latest change; deleted markers win only if newer */
+function mergeEntries(files){
+  const m = new Map();
+  for (const f of files) for (const e of f.entries) { const o = m.get(e.eid); if (!o || e.changed > o.changed) m.set(e.eid, { ...e, srcFile: f.file }); }
+  return [...m.values()].sort((a, b) => a.time - b.time);
+}
+function download(blob, name){
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10 * 60000);
+}
+const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+$("btnXlsx").onclick = () => {
+  if (!ROWS.length) return toast("Nothing to download yet");
+  download(new Blob([buildCountWorkbook()], { type: XLSX_MIME }), fileStem() + ".xlsx");
+};
+$("btnZip").onclick = async () => {
+  if (!ROWS.length) return toast("Nothing to download yet");
+  $("btnZip").disabled = true; $("btnZip").textContent = "Preparing…";
+  try {
+    const stem = fileStem(), zip = new JSZip();
+    zip.file(stem + ".xlsx", buildCountWorkbook());
+    const ph = zip.folder("Photos"); let photos = 0;
+    live().forEach(r => { if (r.photoBlob && r.photoName) { ph.file(r.photoName, r.photoBlob); photos++; } });
+    const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
+    download(blob, stem + ".zip");
+    S.dl = { at: Date.now(), n: ROWS.length, photos, name: stem + ".zip", ok: false }; await saveS();
+    showDownloaded();
+  } catch (e) { toast("Download failed: " + e.message); }
+  finally { $("btnZip").disabled = false; $("btnZip").textContent = "Download count Excel + photos (zip)"; }
+};
+function dlState(){
+  const dl = S && S.dl; if (!dl || !dl.at) return "none";
+  if (dl.n !== ROWS.length || (S.editedAt && S.editedAt > dl.at)) return "stale";
+  return dl.ok ? "ok" : "started";
+}
+function showDownloaded(){
+  const dl = S && S.dl, st = dlState(), box = $("dlDone");
+  $("dlCheckWrap").classList.toggle("hidden", st !== "started" && st !== "ok"); $("dlCheck").checked = st === "ok";
+  if (st === "none") { box.classList.add("hidden"); $("finishHint").textContent = 'Download first. Finishing moves this count to "Recently finished" on Home, kept 7 days.'; return; }
+  box.className = "msg " + (st === "ok" ? "ok" : "warn");
+  box.textContent = st === "stale" ? `Zip from ${hhmm(dl.at)} is out of date - entries changed since. Download again.`
+    : st === "started" ? `Download started at ${hhmm(dl.at)} (${dl.name}, ${dl.photos} photos). Open Files → Downloads, check the zip is there, then tick below.`
+    : `✓ Zip confirmed (${dl.photos} photos, ${hhmm(dl.at)}).`;
+  $("finishHint").textContent = st === "ok" ? 'Done. Finish moves this count to "Recently finished" (kept 7 days).' : st === "stale" ? "Download again before finishing." : "Confirm the zip is in Files before finishing.";
+}
+$("dlCheck").onchange = async () => { if (S && S.dl) { S.dl.ok = $("dlCheck").checked; await saveS().catch(() => {}); showDownloaded(); } };
+$("btnFinish").onclick = async () => {
+  const st = dlState();
+  if (st !== "ok") {
+    const why = st === "none" ? "You haven't downloaded the zip." : st === "stale" ? "The counts changed after the last zip." : "You haven't confirmed the zip is in Files.";
+    if (!(await ask("Finish without a confirmed zip?", `${why} The count stays under "Recently finished" on Home for 7 days, where you can restore it.`, "Finish anyway"))) return;
+  }
+  S.finishedAt = Date.now(); await saveS().catch(() => {});
+  ROWS = []; S = null; toast("Finished - kept 7 days under Recently finished");
+  goHome();
+};
+
+/* ================================================================ merge → draft annexure */
+function buildAnnexure(dpos, files){
+  const merged = mergeEntries(files), L = merged.filter(r => !r.deleted && r.qty > 0);
+  const map = new Map(dpos.parts.map(x => [norm(x.p), x]));
+  const phys = new Map(), byArt = new Map(), nil = new Map();
+  for (const e of L) {
+    const k = norm(e.partNo), part = k && map.get(k);
+    if (part) {
+      phys.set(k, (phys.get(k) || 0) + e.qty);
+      const a = byArt.get(k) || new Map(); a.set(e.article, (a.get(e.article) || 0) + e.qty); byArt.set(k, a);
+    } else {
+      const key = k || ("NAME:" + e.partName.toUpperCase());
+      const o = nil.get(key) || { partNo: e.partNo, partName: e.partName, qty: 0, arts: new Set(), photos: [], n: 0 };
+      o.qty += e.qty; o.arts.add(e.article); o.n++; if (e.photoName) o.photos.push(e.photoName); if (!o.partName && e.partName) o.partName = e.partName; nil.set(key, o);
+    }
+  }
+  const all = dpos.parts.map(x => {
+    const k = norm(x.p), p = phys.get(k) || 0, d = p - x.q;
+    const status = !phys.has(k) ? (x.q > 0 ? "Not found" : "OK") : d < 0 ? "Short" : d > 0 ? "Excess" : "OK";
+    return { ...x, phys: p, diff: d, status };
+  });
+  const short = all.filter(x => x.diff < 0).sort((a, b) => (b.q - b.phys) * b.r - (a.q - a.phys) * a.r);
+  const excess = all.filter(x => x.diff > 0).sort((a, b) => b.diff * b.r - a.diff * a.r);
+  const sum = (arr, f) => arr.reduce((s, x) => s + f(x), 0);
+  const shortQ = sum(short, x => -x.diff), shortV = r2(sum(short, x => -x.diff * x.r));
+  const nf = short.filter(x => x.status === "Not found"), nfV = r2(sum(nf, x => x.q * x.r));
+  const excQ = sum(excess, x => x.diff), excV = r2(sum(excess, x => x.diff * x.r));
+  const physV = r2(sum(all, x => x.phys * x.r)), sysV = r2(sum(all, x => x.q * x.r));
+  const counted = all.filter(x => phys.has(norm(x.p)));
+  const multi = [...byArt.entries()].filter(([, a]) => a.size > 1);
+  const locs = [...new Set(files.map(f => f.info.location).concat(L.map(e => e.location)).filter(Boolean))];
+  const arts = [...new Set(L.map(e => e.article))];
+  const tieOk = Math.abs(sysV - shortV + excV - physV) < 1;
+  const fpWarn = files.filter(f => f.info.dposParts && (+f.info.dposParts !== dpos.count || Math.abs(+f.info.dposValue - dpos.value) > 1)).map(f => f.file);
+  const dates = L.map(e => e.time);
+
+  const wb = XLSX.utils.book_new();
+  const money = "#,##0.00", qtyF = "#,##0.###";
+  function sheet(name, aoa, widths, fmts, headRow){
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    if (fmts) for (let r = headRow + 1; r < aoa.length; r++) for (const [c, z] of Object.entries(fmts)) { const ref = XLSX.utils.encode_cell({ r, c: +c }); if (ws[ref] && ws[ref].t === "n") ws[ref].z = z; }
+    ws["!cols"] = widths.map(w => ({ wch: w }));
+    XLSX.utils.book_append_sheet(wb, ws, name);
+  }
+  const title = (t) => [[t], [`Location: ${locs.join(" / ") || "-"}`], [`Stock file: ${dpos.file} (sheet ${dpos.sheet})`], []];
+
+  // Summary
+  const S1 = title("Parts PV - Non Moving - DRAFT annexure").concat([
+    [`Counted by: ${arts.join(", ") || "-"}${dates.length ? ` · ${dmy(Math.min(...dates))} to ${dmy(Math.max(...dates))}` : ""}`],
+    [`Count files merged: ${files.map(f => f.file).join(", ")}`],
+    [],
+    ["Item", "Parts", "Qty", "Value (₹)"],
+    ["As per system (DPOS)", dpos.count, dpos.qty, sysV],
+    ["Physically found (parts in the list)", counted.length, sum(all, x => x.phys), physV],
+    ["Short - counted less than system", short.length - nf.length, shortQ - sum(nf, x => x.q), r2(shortV - nfV)],
+    ["Short - not found (never scanned)", nf.length, sum(nf, x => x.q), nfV],
+    ["Total short", short.length, shortQ, shortV],
+    ["Excess - counted more than system", excess.length, excQ, excV],
+    ["Net difference (excess - short)", "", excQ - shortQ, r2(excV - shortV)],
+    [],
+    [`Check: system - short + excess = physical → ${inr(sysV)} - ${inr(shortV)} + ${inr(excV)} = ${inr(physV)}  ${tieOk ? "✓ ties" : "✗ DOES NOT TIE - check"}`],
+    [`Not in the Non Moving list: ${nil.size} part(s), ${sum([...nil.values()], o => o.qty)} pcs (no value - no rate in DPOS). See sheet "Not in list".`],
+    [`Parts counted by more than one article: ${multi.length}. See sheet "Check - 2+ articles" for possible double counting.`],
+  ]);
+  if (locs.length > 1) S1.push([`WARNING: the count files are from different locations: ${locs.join(", ")}.`]);
+  if (fpWarn.length) S1.push([`WARNING: these count files were made on a different stock file: ${fpWarn.join(", ")}.`]);
+  S1.push([], [`Draft made by Parts PV Scanner ${APP_VERSION} on ${dmy(Date.now())} ${hhmm(Date.now())}. Review before use; put into the firm's annexure format.`]);
+  sheet("Summary", S1, [44, 10, 12, 16], { 1: "#,##0", 2: qtyF, 3: money }, 7);
+
+  const H = ["#", "Part No", "Part Name", "System Qty", "Physical Qty"];
+  const shortA = title("Short - physical less than system (incl. not found)").concat([H.concat(["Short Qty", "Rate (₹)", "Short Value (₹)", "Status"])]);
+  short.forEach((x, i) => shortA.push([i + 1, x.p, x.n, x.q, x.phys, -x.diff, x.r, r2(-x.diff * x.r), x.status]));
+  shortA.push(["", "Total", "", sum(short, x => x.q), sum(short, x => x.phys), shortQ, "", shortV, ""]);
+  sheet("Short", shortA, [5, 15, 34, 11, 12, 10, 11, 15, 10], { 3: qtyF, 4: qtyF, 5: qtyF, 6: money, 7: money }, 4);
+
+  const excA = title("Excess - physical more than system").concat([H.concat(["Excess Qty", "Rate (₹)", "Excess Value (₹)"])]);
+  excess.forEach((x, i) => excA.push([i + 1, x.p, x.n, x.q, x.phys, x.diff, x.r, r2(x.diff * x.r)]));
+  excA.push(["", "Total", "", sum(excess, x => x.q), sum(excess, x => x.phys), excQ, "", excV]);
+  sheet("Excess", excA, [5, 15, 34, 11, 12, 10, 11, 15], { 3: qtyF, 4: qtyF, 5: qtyF, 6: money, 7: money }, 4);
+
+  const nilA = title("Found but not in the Non Moving list (no rate in DPOS)").concat([["#", "Part No", "Part Name", "Qty", "Article(s)", "Entries", "Photo file(s)"]]);
+  [...nil.values()].forEach((o, i) => nilA.push([i + 1, o.partNo || "(not known)", o.partName, o.qty, [...o.arts].join(", "), o.n, o.photos.join(", ")]));
+  sheet("Not in list", nilA, [5, 15, 34, 8, 20, 8, 60], { 3: qtyF }, 4);
+
+  const mA = title("Check - parts counted by more than one article (possible double count)").concat([["#", "Part No", "Part Name", "System Qty", "Physical Qty (total)", "Counted by"]]);
+  multi.forEach(([k, a], i) => { const x = map.get(k); mA.push([i + 1, x.p, x.n, x.q, phys.get(k), [...a.entries()].map(([n, q]) => `${n} ${fmtQ(q)}`).join("; ")]); });
+  sheet("Check - 2+ articles", mA, [5, 15, 34, 11, 16, 40], { 3: qtyF, 4: qtyF }, 4);
+
+  const allA = title("All parts - system vs physical").concat([["#", "Part No", "Part Name", "System Qty", "Physical Qty", "Difference", "Rate (₹)", "System Value (₹)", "Physical Value (₹)", "Difference (₹)", "Status"]]);
+  all.forEach((x, i) => allA.push([i + 1, x.p, x.n, x.q, x.phys, x.diff, x.r, r2(x.q * x.r), r2(x.phys * x.r), r2(x.diff * x.r), x.status]));
+  allA.push(["", "Total", "", dpos.qty, sum(all, x => x.phys), sum(all, x => x.diff), "", sysV, physV, r2(physV - sysV), ""]);
+  sheet("All parts", allA, [6, 15, 34, 11, 12, 11, 11, 15, 16, 14, 10], { 3: qtyF, 4: qtyF, 5: qtyF, 6: money, 7: money, 8: money, 9: money }, 4);
+
+  const eA = title("All count entries (merged)").concat([["#", "Entry ID", "Date", "Time", "Article", "Part No", "Part Name", "In list", "Qty", "Entered by", "Photo file", "From file"]]);
+  L.forEach((e, i) => eA.push([i + 1, e.eid, dmy(e.time), hhmm(e.time), e.article, e.partNo, e.partName, map.get(norm(e.partNo)) ? "Y" : "N", e.qty, e.how, e.photoName, e.srcFile]));
+  sheet("Entries", eA, [6, 20, 11, 6, 14, 15, 32, 7, 7, 10, 34, 40], { 8: qtyF }, 4);
+
+  return { data: XLSX.write(wb, { bookType: "xlsx", type: "array" }), stats: { sysV, physV, shortV, excV, nfN: nf.length, shortN: short.length, excN: excess.length, nilN: nil.size, multiN: multi.length, entries: L.length, tieOk, locs, fpWarn } };
+}
+$("btnMerge").onclick = async () => {
+  const fd = $("mDpos").files[0], fc = [...$("mCounts").files];
+  if (!fd) return boxMsg("mergeMsg", "bad", "Attach the DPOS stock Excel.");
+  if (!fc.length) return boxMsg("mergeMsg", "bad", "Attach the count Excel(s).");
+  boxMsg("mergeMsg", "info", "Merging…");
+  try {
+    const dpos = parseDpos(await readWorkbook(fd), fd.name);
+    const files = []; for (const f of fc) files.push(Object.assign(readCountFile(await readWorkbook(f)), { file: f.name }));
+    const out = buildAnnexure(dpos, files), s = out.stats;
+    const loc = s.locs[0] || "location";
+    download(new Blob([out.data], { type: XLSX_MIME }), fname(`Parts PV draft annexure - ${loc} - ${dmyShort(Date.now())}`) + ".xlsx");
+    boxMsg("mergeMsg", s.tieOk && !s.fpWarn.length && s.locs.length < 2 ? "ok" : "warn",
+      `✓ ${s.entries} entries merged. Short ${inr(s.shortV)} (${s.shortN} parts, of which ${s.nfN} not found) · Excess ${inr(s.excV)} (${s.excN}) · Not in list ${s.nilN} · 2+ articles ${s.multiN}.`
+      + (s.tieOk ? "" : " Totals do NOT tie - check.") + (s.locs.length > 1 ? " Files from different locations!" : "") + (s.fpWarn.length ? " Some counts used a different stock file!" : ""));
+  } catch (e) { boxMsg("mergeMsg", "bad", e.message); }
+};
+
+/* ================================================================ boot */
+async function boot(){
+  if (!(await openDB())) { storeProblem("This browser won't let the page keep data (private tab or storage blocked). Open it in normal Safari / Chrome. Counting is switched off so nothing gets lost."); $("btnStart").disabled = true; }
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(e => console.warn("offline cache not available", e));
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e) {}
+  try { if (navigator.storage && navigator.storage.estimate) { const q = await navigator.storage.estimate(); if (q.quota && q.quota - q.usage < 300e6) storeProblem(`The phone is nearly full (about ${Math.round((q.quota - q.usage) / 1e6)} MB free for this page). Free up space before a long count.`); } } catch(e) {}
+  warmReader();
+  fillLocations();
+  try { $("article").value = localStorage.getItem("ppv_article") || ""; } catch(e) {}
+  PVS = (await getMeta("pvs")) || [];
+  const expired = PVS.filter(p => p.finishedAt && Date.now() - p.finishedAt > KEEP_DAYS * 864e5);
+  if (expired.length) await purgePvs(new Set(expired.map(p => p.id))).catch(() => {});
+  await renderHome();
+}
+
+/* desktop test hooks (no camera on a laptop) */
+window.__ppv = {
+  scanText: (text) => { const f = { full: null, crop: null }; onCode(text, f); },
+  readUrl: async (url) => { const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; }); const c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight; c.getContext("2d").drawImage(img, 0, 0); return readPhoto(c); },
+  state: () => ({ S, rows: ROWS.length, parts: PARTS.length }),
+  countWorkbook: () => buildCountWorkbook(),
+  parseDpos, readCountFile, mergeEntries, buildAnnexure, codeFromBarcode, matchCode, searchParts
+};
+boot();
+</script>
+</body>
+</html>
