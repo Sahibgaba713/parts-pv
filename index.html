@@ -183,7 +183,8 @@ h2{font-size:15px;margin:0 0 10px}
   <div class="ctrl">
     <button class="side hidden" id="btnTorch">Torch</button>
     <button class="side hidden" id="btnPhoto">Photo</button>
-    <button class="btn accent" id="btnType" style="flex:1">Type part no / name</button>
+    <button class="btn accent" id="btnType" style="flex:1;padding:12px 8px">Type part no / name</button>
+    <button class="btn ghost" id="btnNoPno" style="flex:0 0 auto;width:auto;padding:12px 10px">No part no</button>
     <div class="count" id="scanCount">0 parts</div>
   </div>
   <input type="file" id="fileCap" accept="image/*" capture="environment" class="hidden">
@@ -201,7 +202,7 @@ h2{font-size:15px;margin:0 0 10px}
       <div class="stats">
         <div><b id="stParts">0</b><span id="stPartsOf">parts counted</span></div>
         <div><b id="stPcs">0</b><span>pieces counted</span></div>
-        <div><b id="stNil">0</b><span>not in list</span></div>
+        <div><b id="stNil">0</b><span>not in list / no part no</span></div>
         <div><b id="stEntries">0</b><span>entries</span></div>
       </div>
     </div>
@@ -244,6 +245,11 @@ h2{font-size:15px;margin:0 0 10px}
         <label for="nilName">Part name</label>
         <input id="nilName" autocapitalize="characters" autocomplete="off" placeholder="e.g. ANTENNA ASSY-SMARTKEY">
       </div>
+      <div id="npWrap" class="hidden">
+        <label for="npName">Part name (type a few letters, then tap the name)</label>
+        <input id="npName" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="e.g. WHEEL HUB">
+        <div class="res" id="npSug" style="margin-top:8px;max-height:30vh;overflow:auto"></div>
+      </div>
       <div class="sysq" id="sysq">
         <div><b id="sysQty">0</b><span>System qty</span></div>
         <div><b id="doneQty">0</b><span>Counted so far</span></div>
@@ -255,6 +261,10 @@ h2{font-size:15px;margin:0 0 10px}
         <input id="qtyIn" inputmode="decimal" autocomplete="off">
         <button id="qPlus" aria-label="More">+</button>
       </div>
+      <label style="display:flex;gap:10px;align-items:center;font-weight:600;margin-top:12px;color:var(--ink)">
+        <input type="checkbox" id="dmgChk" style="width:24px;height:24px;flex:0 0 auto">
+        <span>Damaged (this qty is damaged)</span>
+      </label>
       <img class="photo-big hidden" id="cardPhoto" alt="Photo">
       <div class="row" style="margin-top:14px">
         <button class="btn ghost" id="btnCardCancel">Cancel</button>
@@ -290,7 +300,7 @@ h2{font-size:15px;margin:0 0 10px}
 <script src="lib/zxing-reader.js"></script>
 <script>
 "use strict";
-const APP_VERSION = "v1.3 (09-Dec-2026)";
+const APP_VERSION = "v1.4 (09-Dec-2026)";
 /* No client or location names live in this file (it is hosted publicly). Each phone remembers what its user typed. */
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, "0");
@@ -386,7 +396,7 @@ function findHeader(ws){
   }
   return null;
 }
-/* v1.2: the raw DPOS download is one sheet ("Sheet1"); Moti Nagar's file had been split into NON MOVING / RUNNING by hand.
+/* v1.2: the raw DPOS download is one sheet ("Sheet1"); some files are split into NON MOVING / RUNNING by hand.
    Use a sheet named NON MOVING if there is one, otherwise the first sheet that has the DPOS columns. */
 function parseDpos(wb, fileName){
   const named = wb.SheetNames.find(n => n.trim().toUpperCase() === "NON MOVING") || wb.SheetNames.find(n => /NON\s*-?\s*MOV/i.test(n));
@@ -396,8 +406,8 @@ function parseDpos(wb, fileName){
   const cP = H.indexOf("PART NO"), cN = H.indexOf("PART NAME"), cV = H.indexOf("VALUE"), cT = H.indexOf("TOT VALUE");
   const cQ = []; H.forEach((h, i) => { if (/\bQTY\b/.test(h)) cQ.push(i); });
   if (cV < 0 || !cQ.length) throw new Error('Sheet "' + sh + '" has no "VALUE" or "QTY" columns - is this the DPOS stock file?');
-  /* v1.3: non-moving = the "= 360 QTY" + "= 361 QTY" age buckets (Sahib, 09-Dec-2026: teams take 360 and 361 both;
-     Naraina's own file = exactly those two buckets). v1.2 used 361 only.
+  /* v1.3: non-moving = the "= 360 QTY" + "= 361 QTY" age buckets (09-Dec-2026: teams take 360 and 361 both;
+     one location's own file = exactly those two buckets). v1.2 used 361 only.
      Only parts with qty in that bucket go on the PV list, and that bucket is their system qty.
      (In both files checked, every part sits in one age bucket only.) Files without that column: all QTY columns, as before. */
   const cOld = []; H.forEach((h, i) => { if (/36[01]\s*QTY/.test(h)) cOld.push(i); });
@@ -411,7 +421,7 @@ function parseDpos(wb, fileName){
     const qty = cOld.length ? cOld.reduce((s, c) => s + num(g(c) && g(c).v), 0) : total;
     if (cOld.length && !(qty > 0)) { skipped++; continue; }
     const name = cN >= 0 ? cellText(g(cN)) : "";
-    /* v1.2: bulk paint-material lines (PAINT001 "PAINTING MATERIALS" = 67,056 qty at Badli) can't be counted on a rack - left out, reported separately */
+    /* v1.2: bulk paint-material lines (e.g. PAINT001 "PAINTING MATERIALS", tens of thousands of qty) can't be counted on a rack - left out, reported separately */
     if (/^PAINT/.test(pn)) { paint.push({ p: pn, n: name, q: qty, r: rate }); continue; }
     if (seen.has(norm(pn))) dupes++; seen.add(norm(pn));
     parts.push({ p: pn, n: name, q: qty, r: rate });
@@ -426,7 +436,21 @@ function dposLine(d){ return `${d.count.toLocaleString("en-IN")} parts · ${fmtQ
 
 /* lookup index for the open count */
 let PARTS = [], PMAP = new Map();
-function setParts(list){ PARTS = list || []; PMAP = new Map(); PARTS.forEach(x => { const k = norm(x.p); if (!PMAP.has(k)) PMAP.set(k, x); }); }
+let NAMES = new Map();   // norm(part name) -> {n, c: part nos with this name, q: their system qty}
+function nameIndex(list){
+  const m = new Map();
+  for (const x of list) { const k = norm(x.n); if (!k) continue; const o = m.get(k) || { n: x.n, c: 0, q: 0, parts: [] }; o.c++; o.q += x.q; o.parts.push(x); m.set(k, o); }
+  return m;
+}
+function setParts(list){ PARTS = list || []; PMAP = new Map(); PARTS.forEach(x => { const k = norm(x.p); if (!PMAP.has(k)) PMAP.set(k, x); }); NAMES = nameIndex(PARTS); }
+/* "No part no" entries: name suggestions from the stock list (one name can cover many part nos) */
+function searchNames(q){
+  const words = String(q).toUpperCase().split(/\s+/).filter(Boolean); if (!words.length) return [];
+  const k = norm(q), hits = [];
+  for (const o of NAMES.values()) { const N = o.n.toUpperCase(); if (words.every(w => N.includes(w))) hits.push([norm(o.n).startsWith(k) ? 0 : 1, o]); }
+  return hits.sort((a, b) => a[0] - b[0] || b[1].c - a[1].c || a[1].n.localeCompare(b[1].n)).slice(0, 30).map(a => a[1]);
+}
+const isNoPno = r => !r.inList && !String(r.partNo || "").trim();
 /* label barcode reads "9522429050     001": part no, spaces, pack qty. Keep the first word only - pack qty is never used. */
 function codeFromBarcode(text){ return String(text || "").trim().split(/\s+/)[0].toUpperCase(); }
 function matchCode(code){
@@ -761,12 +785,18 @@ function showCrop(){ if (cur.crop) { $("cardCrop").src = cur.crop.toDataURL("ima
 function openCard(){
   $("cardCand").classList.add("hidden"); $("cardBody").classList.remove("hidden");
   showCrop();
-  const isNil = !!cur.nil, edit = cur.mode === "edit";
+  const isNp = !!cur.np, isNil = !!cur.nil && !isNp, edit = cur.mode === "edit";
   $("nilWrap").classList.toggle("hidden", !isNil);
-  $("sysq").classList.toggle("hidden", isNil);
+  $("npWrap").classList.toggle("hidden", !isNp);
+  $("sysq").classList.toggle("hidden", isNil || isNp);
+  $("dmgChk").checked = edit ? !!cur.row.damaged : false;
   $("btnCardDel").classList.toggle("hidden", !edit);
   $("cardPhoto").classList.add("hidden");
-  if (isNil) {
+  if (isNp) {
+    $("cardPno").textContent = "No part no";
+    $("cardName").textContent = 'Saved by name + photo. Goes to the "Part no not found" sheet - not counted against any part no.';
+    $("npName").value = cur.np.n || ""; renderNpSug();
+  } else if (isNil) {
     $("cardPno").textContent = edit ? "Not in list" : "Not in Non Moving list";
     $("cardName").textContent = cur.how === "Scan" ? "Barcode read but this part is not in the stock list. It will go to the Not-in-list sheet." : "It will go to the Not-in-list sheet.";
     $("nilPno").value = cur.nil.p || ""; $("nilName").value = cur.nil.n || "";
@@ -786,12 +816,26 @@ function openCard(){
     im.src = URL.createObjectURL(cur.row.photoBlob); im.classList.remove("hidden");
   }
   $("card").classList.remove("hidden");
-  if (isNil && !edit) setTimeout(() => ($("nilPno").value ? $("nilName") : $("nilPno")).focus(), 50);
+  if (isNp && !edit) setTimeout(() => $("npName").focus(), 50);
+  else if (isNil && !edit) setTimeout(() => ($("nilPno").value ? $("nilName") : $("nilPno")).focus(), 50);
   else setTimeout(() => $("qtyIn").focus(), 50);
 }
 function cardMsg(){
   const m = $("cardMsg"), set = (k, t) => { m.className = "msg " + k; m.textContent = t; };
   const q = num($("qtyIn").value), edit = cur.mode === "edit";
+  if (cur.np) {
+    const k = norm($("npName").value), o = k && NAMES.get(k);
+    const prior = k ? live().filter(r => isNoPno(r) && norm(r.partName) === k && (!edit || r !== cur.row)) : [];
+    const done = prior.reduce((s, r) => s + r.qty, 0);
+    if (!edit && prior.length) {
+      set("bad", `Already counted without part no: ${prior.map(r => `${fmtQ(r.qty)} at ${hhmm(r.time)} (${r.article})`).join(", ")}. Check it isn't the same stock, then add.`);
+      $("btnCardSave").textContent = q ? `Add → total ${fmtQ(done + q)}` : "Add to count";
+      return;
+    }
+    $("btnCardSave").textContent = "Save";
+    if (!k) return set("info", "Type the part name and tap it from the list below (or keep what you typed). Then the qty.");
+    return set("info", o ? `In the stock list: ${o.c} part no${o.c > 1 ? "s" : ""} with this name, system qty ${fmtQ(o.q)}. The team matches it later.` : "This exact name is not in the stock list - it will be saved as typed.");
+  }
   if (cur.nil) {
     if (!edit) { const k = norm($("nilPno").value), ex = k && PMAP.get(k); if (ex) return set("warn", `${ex.p} IS in the list (${ex.n}). Cancel and use Type part no to pick it.`); }
     return set("warn", "Not in the list: enter the part no if you can read it, otherwise just the name, then the qty.");
@@ -813,6 +857,15 @@ function cardMsg(){
 }
 $("qtyIn").addEventListener("input", cardMsg);
 $("nilPno").addEventListener("input", cardMsg);
+function renderNpSug(){
+  const v = $("npName").value.trim(), box = $("npSug");
+  if (norm(v).length < 3) { box.innerHTML = `<p class="hint">Type at least 3 letters of the name.</p>`; return; }
+  const hits = searchNames(v), k = norm(v);
+  box.innerHTML = hits.map((o, i) => `<div class="item" data-i="${i}"${norm(o.n) === k ? ' style="border-color:var(--accent)"' : ""}><span class="n" style="color:var(--ink);white-space:normal">${esc(o.n)}</span><span class="t">${o.c} part no${o.c > 1 ? "s" : ""} · sys ${fmtQ(o.q)}</span></div>`).join("")
+    || `<p class="hint">No name in the stock list matches - it will be saved as typed.</p>`;
+  box.onclick = e => { const it = e.target.closest(".item"); if (!it) return; $("npName").value = hits[+it.dataset.i].n; renderNpSug(); cardMsg(); setTimeout(() => $("qtyIn").focus(), 30); };
+}
+$("npName").addEventListener("input", () => { renderNpSug(); cardMsg(); });
 $("qMinus").onclick = () => { $("qtyIn").value = fmtQ(Math.max(0, num($("qtyIn").value) - 1)); cardMsg(); };
 $("qPlus").onclick = () => { $("qtyIn").value = fmtQ(num($("qtyIn").value) + 1); cardMsg(); };
 $("qtyIn").addEventListener("keydown", e => { if (e.key === "Enter") $("btnCardSave").click(); });
@@ -839,7 +892,12 @@ $("btnCardSave").onclick = async () => {
   if (!(q > 0) && !edit) { $("cardMsg").className = "msg bad"; $("cardMsg").textContent = "Enter the qty counted (more than 0)."; return; }
   if (edit && !(q > 0)) { $("cardMsg").className = "msg bad"; $("cardMsg").textContent = "Qty must be more than 0. To remove the entry use Delete."; return; }
   let partNo, partName, inList;
-  if (cur.nil) {
+  const damaged = $("dmgChk").checked;
+  if (cur.np) {
+    partNo = ""; partName = $("npName").value.trim().toUpperCase().replace(/\s+/g, " ");
+    if (!partName) { $("cardMsg").className = "msg bad"; $("cardMsg").textContent = "Enter the part name."; return; }
+    inList = false;
+  } else if (cur.nil) {
     partNo = $("nilPno").value.trim().toUpperCase(); partName = $("nilName").value.trim().toUpperCase();
     if (!partNo && !partName) { $("cardMsg").className = "msg bad"; $("cardMsg").textContent = "Enter the part no or the part name."; return; }
     const ex = !edit && partNo && PMAP.get(norm(partNo)); if (ex) { cur.part = ex; cur.nil = null; openCard(); $("qtyIn").value = fmtQ(q); cardMsg(); return; }
@@ -849,20 +907,22 @@ $("btnCardSave").onclick = async () => {
   try {
     const now = Date.now();
     if (edit) {
-      Object.assign(cur.row, { qty: q, changed: now }); if (cur.nil) Object.assign(cur.row, { partNo, partName, how: partNo ? cur.row.how : "Name only" });
+      Object.assign(cur.row, { qty: q, damaged, changed: now });
+      if (cur.np) Object.assign(cur.row, { partName });
+      else if (cur.nil) Object.assign(cur.row, { partNo, partName, how: partNo ? cur.row.how : "Name only" });
       await putRow(cur.row);
     } else {
-      const how = cur.how === "Scan" ? "Scan" : (inList || partNo ? "Typed" : "Name only");
+      const how = cur.np ? "No part no" : cur.how === "Scan" ? "Scan" : (inList || partNo ? "Typed" : "Name only");
       const eid = newEid();
-      const row = { pv: S.id, eid, partNo, partName, inList, qty: q, how, barcode: cur.barcode || "", time: now, changed: now, article: S.article, location: S.location,
-                    photoName: "", photoBlob: await evidencePhoto(cur.full, `${partNo || partName} x ${fmtQ(q)}`, now) };
+      const row = { pv: S.id, eid, partNo, partName, inList, qty: q, damaged, how, barcode: cur.barcode || "", time: now, changed: now, article: S.article, location: S.location,
+                    photoName: "", photoBlob: await evidencePhoto(cur.full, `${partNo || partName} x ${fmtQ(q)}${damaged ? " DAMAGED" : ""}`, now) };
       if (row.photoBlob) row.photoName = `${safe(partNo || partName).slice(0, 24)}_${eid}.jpg`;
       await putRow(row); ROWS.push(row);
     }
     S.editedAt = now; await saveS();
     const label = partNo || partName;
     closeCard();
-    if (edit) renderList(); else { updateCount(); toast(`Saved ${label} × ${fmtQ(q)}`); }
+    if (edit) renderList(); else { updateCount(); toast(`Saved ${label} × ${fmtQ(q)}${damaged ? " (damaged)" : ""}`); }
   } catch (e) { $("cardMsg").className = "msg bad"; $("cardMsg").textContent = "Couldn't save on this phone: " + e.message; }
   finally { $("btnCardSave").disabled = false; }
 };
@@ -884,6 +944,11 @@ function openSearch(keepFrame){
   $("search").classList.remove("hidden"); setTimeout(() => $("q").focus(), 50);
 }
 $("btnType").onclick = () => openSearch(false);
+$("btnNoPno").onclick = () => {
+  const f = frameNow() || {};
+  cur = { mode: "new", how: "No part no", np: { n: "" }, full: f.full || null, crop: null };
+  openCard();
+};
 $("btnSearchClose").onclick = () => $("search").classList.add("hidden");
 $("q").addEventListener("input", () => {
   const v = $("q").value.trim();
@@ -926,7 +991,7 @@ function renderList(){
   const rows = L.slice().reverse().filter(r => !q || norm(r.partNo).includes(k) || String(r.partName).toUpperCase().includes(q));
   $("entries").innerHTML = rows.slice(0, 300).map(r => `<div class="item" data-eid="${esc(r.eid)}">
       <div style="flex:1;min-width:0"><div class="p mono">${esc(r.partNo || "—")}</div><div class="n">${esc(r.partName)}</div>
-      <div class="t">${hhmm(r.time)} ${dmyShort(r.time)} · ${esc(r.article)} ${!r.inList ? '<span class="tag m">Not in list</span>' : ""} ${r.how !== "Scan" ? `<span class="tag">${esc(r.how)}</span>` : ""} ${r.imported ? '<span class="tag">handover</span>' : ""} ${r.inList && multi[norm(r.partNo)] > 1 ? '<span class="tag d">counted twice+</span>' : ""}</div></div>
+      <div class="t">${hhmm(r.time)} ${dmyShort(r.time)} · ${esc(r.article)} ${isNoPno(r) ? '<span class="tag m">No part no</span>' : !r.inList ? '<span class="tag m">Not in list</span>' : ""} ${r.damaged ? '<span class="tag d">Damaged</span>' : ""} ${r.how !== "Scan" && r.how !== "No part no" ? `<span class="tag">${esc(r.how)}</span>` : ""} ${r.imported ? '<span class="tag">handover</span>' : ""} ${r.inList && multi[norm(r.partNo)] > 1 ? '<span class="tag d">counted twice+</span>' : ""}</div></div>
       <span class="q">× ${fmtQ(r.qty)}</span></div>`).join("")
     + (rows.length > 300 ? `<p class="hint">Showing the latest 300 - search to find others.</p>` : "")
     || `<p class="hint" style="text-align:center">No entries${q ? " match" : " yet"}.</p>`;
@@ -938,12 +1003,13 @@ $("entries").addEventListener("click", e => {
   const it = e.target.closest(".item"); if (!it) return;
   const r = live().find(x => x.eid === it.dataset.eid); if (!r) return;
   const part = r.inList ? (PMAP.get(norm(r.partNo)) || { p: r.partNo, n: r.partName, q: 0 }) : null;
-  cur = { mode: "edit", row: r, how: r.how, part, nil: part ? null : { p: r.partNo, n: r.partName }, full: null, crop: null };
+  const np = !part && isNoPno(r);
+  cur = { mode: "edit", row: r, how: r.how, part, np: np ? { n: r.partName } : null, nil: part || np ? null : { p: r.partNo, n: r.partName }, full: null, crop: null };
   openCard();
 });
 
 /* ================================================================ count Excel (export / handover / merge) */
-const COLS = ["Entry ID", "Location", "Article", "Date", "Time", "Part No", "Part Name", "In list", "Qty", "Entered by", "Photo file", "Barcode text", "Status", "Time stamp", "Changed stamp"];
+const COLS = ["Entry ID", "Location", "Article", "Date", "Time", "Part No", "Part Name", "In list", "Qty", "Entered by", "Photo file", "Barcode text", "Status", "Time stamp", "Changed stamp", "Damaged"];
 function fileStem(){ return fname(`Parts PV count - ${S.location} - ${S.article} - ${dmyShort(Date.now())} ${hhmm(Date.now()).replace(":", "")}`); }
 function buildCountWorkbook(){
   const aoa = [
@@ -956,9 +1022,9 @@ function buildCountWorkbook(){
     COLS
   ];
   ROWS.forEach(r => aoa.push([r.eid, r.location || S.location, r.article, dmy(r.time), hhmm(r.time), r.partNo, r.partName, r.inList ? "Y" : "N", r.deleted ? 0 : r.qty, r.how,
-                              r.photoName || "", r.barcode || "", r.deleted ? "Deleted" : "", r.time, r.changed || r.time]));
+                              r.photoName || "", r.barcode || "", r.deleted ? "Deleted" : "", r.time, r.changed || r.time, r.damaged ? "Y" : ""]));
   const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws["!cols"] = [18, 14, 14, 11, 6, 15, 32, 7, 6, 10, 34, 22, 8, 14, 14].map(w => ({ wch: w }));
+  ws["!cols"] = [18, 14, 14, 11, 6, 15, 32, 7, 6, 10, 34, 22, 8, 14, 14, 8].map(w => ({ wch: w }));
   const info = XLSX.utils.aoa_to_sheet([["Key", "Value"], ["app", "Parts PV Scanner " + APP_VERSION], ["location", S.location], ["article", S.article],
     ["dposFile", S.dpos.file], ["dposSheet", S.dpos.sheet], ["dposParts", S.dpos.count], ["dposQty", S.dpos.qty], ["dposValue", r2(S.dpos.value)], ["exportedAt", Date.now()]]);
   const wb = XLSX.utils.book_new();
@@ -979,7 +1045,8 @@ function readCountFile(wb){
     entries.push({ eid, location: String(r[c("Location")] || ""), article: String(r[c("Article")] || ""), partNo: String(r[c("Part No")] || "").trim().toUpperCase(),
       partName: String(r[c("Part Name")] || "").trim(), inList: String(r[c("In list")]).trim().toUpperCase() === "Y", qty: num(r[c("Qty")]),
       how: String(r[c("Entered by")] || ""), photoName: String(r[c("Photo file")] || ""), barcode: String(r[c("Barcode text")] || ""),
-      deleted: String(r[c("Status")] || "").trim().toLowerCase() === "deleted", time, changed: num(r[c("Changed stamp")]) || time });
+      deleted: String(r[c("Status")] || "").trim().toLowerCase() === "deleted", time, changed: num(r[c("Changed stamp")]) || time,
+      damaged: c("Damaged") >= 0 && String(r[c("Damaged")]).trim().toUpperCase() === "Y" });
   }
   return { info, entries };
 }
@@ -1044,23 +1111,42 @@ $("btnFinish").onclick = async () => {
 function buildAnnexure(dpos, files){
   const merged = mergeEntries(files), L = merged.filter(r => !r.deleted && r.qty > 0);
   const map = new Map(dpos.parts.map(x => [norm(x.p), x]));
-  const phys = new Map(), byArt = new Map(), nil = new Map();
+  const phys = new Map(), byArt = new Map(), nil = new Map(), npn = new Map(), dmgP = new Map(), dmgRows = new Map();
   for (const e of L) {
     const k = norm(e.partNo), part = k && map.get(k);
+    if (e.damaged) {   // damaged: with a list part no it still counts as found; without one it stays in "Part no not found"
+      const dk = k || ("NAME:" + norm(e.partName));
+      const o = dmgRows.get(dk) || { partNo: e.partNo, partName: part ? part.n : e.partName, part, qty: 0, arts: new Set(), photos: [] };
+      o.qty += e.qty; o.arts.add(e.article); if (e.photoName) o.photos.push(e.photoName); dmgRows.set(dk, o);
+      if (part) dmgP.set(k, (dmgP.get(k) || 0) + e.qty);
+    }
+    if (!k) {   // no part no: by name only, never counted against a part no
+      const nk = norm(e.partName);
+      const o = npn.get(nk) || { partName: e.partName, qty: 0, dmg: 0, arts: new Set(), photos: [], n: 0 };
+      o.qty += e.qty; if (e.damaged) o.dmg += e.qty; o.arts.add(e.article); o.n++; if (e.photoName) o.photos.push(e.photoName); npn.set(nk, o);
+      continue;
+    }
     if (part) {
       phys.set(k, (phys.get(k) || 0) + e.qty);
       const a = byArt.get(k) || new Map(); a.set(e.article, (a.get(e.article) || 0) + e.qty); byArt.set(k, a);
     } else {
-      const key = k || ("NAME:" + e.partName.toUpperCase());
-      const o = nil.get(key) || { partNo: e.partNo, partName: e.partName, qty: 0, arts: new Set(), photos: [], n: 0 };
-      o.qty += e.qty; o.arts.add(e.article); o.n++; if (e.photoName) o.photos.push(e.photoName); if (!o.partName && e.partName) o.partName = e.partName; nil.set(key, o);
+      const o = nil.get(k) || { partNo: e.partNo, partName: e.partName, qty: 0, dmg: 0, arts: new Set(), photos: [], n: 0 };
+      o.qty += e.qty; if (e.damaged) o.dmg += e.qty; o.arts.add(e.article); o.n++; if (e.photoName) o.photos.push(e.photoName); if (!o.partName && e.partName) o.partName = e.partName; nil.set(k, o);
     }
   }
   const all = dpos.parts.map(x => {
     const k = norm(x.p), p = phys.get(k) || 0, d = p - x.q;
     const status = !phys.has(k) ? (x.q > 0 ? "Not found" : "OK") : d < 0 ? "Short" : d > 0 ? "Excess" : "OK";
-    return { ...x, phys: p, diff: d, status };
+    return { ...x, phys: p, diff: d, status, dmg: dmgP.get(k) || 0 };
   });
+  // "Part no not found": match each name to the list parts with the same name, to show what short it may cover
+  const allNames = nameIndex(all);
+  const npnRows = [...npn.values()].map(o => {
+    const li = allNames.get(norm(o.partName)), ps = li ? li.parts : [];
+    const sh = ps.filter(x => x.diff < 0);
+    return { ...o, listN: ps.length, listQ: ps.reduce((s, x) => s + x.q, 0), shortN: sh.length, shortQ: sh.reduce((s, x) => s - x.diff, 0),
+             shortV: r2(sh.reduce((s, x) => s - x.diff * x.r, 0)), nos: ps.map(x => x.p) };
+  }).sort((a, b) => b.shortV - a.shortV || b.qty - a.qty);
   const short = all.filter(x => x.diff < 0).sort((a, b) => (b.q - b.phys) * b.r - (a.q - a.phys) * a.r);
   const excess = all.filter(x => x.diff > 0).sort((a, b) => b.diff * b.r - a.diff * a.r);
   const sum = (arr, f) => arr.reduce((s, x) => s + f(x), 0);
@@ -1102,6 +1188,8 @@ function buildAnnexure(dpos, files){
     [],
     [`Check: system - short + excess = physical → ${inr(sysV)} - ${inr(shortV)} + ${inr(excV)} = ${inr(physV)}  ${tieOk ? "✓ ties" : "✗ DOES NOT TIE - check"}`],
     [`Not in the Non Moving list: ${nil.size} part(s), ${sum([...nil.values()], o => o.qty)} pcs (no value - no rate in DPOS). See sheet "Not in list".`],
+    [`Part no not found (counted by name + photo only, NOT counted against any part no): ${npnRows.length} name(s), ${fmtQ(sum(npnRows, o => o.qty))} pcs. The list has ${sum(npnRows, o => o.shortN)} short part(s) with these names, ${inr(sum(npnRows, o => o.shortV))} - match with the parts team. See sheet "Part no not found".`],
+    [`Damaged: ${fmtQ(sum([...dmgRows.values()], o => o.qty))} pcs in ${dmgRows.size} line(s); list parts ${fmtQ(sum(all, x => x.dmg))} pcs worth ${inr(r2(sum(all, x => x.dmg * x.r)))} are included in "Physically found". See sheet "Damaged".`],
     [`Parts counted by more than one article: ${multi.length}. See sheet "Check - 2+ articles" for possible double counting.`],
   ]);
   if (dpos.paint && dpos.paint.length) S1.push([`Excluded - paint material (not countable on the rack): ${dpos.paint.map(x => `${x.p} ${x.n} qty ${fmtQ(x.q)} = ${inr(x.q * x.r)}`).join("; ")}.`]);
@@ -1126,20 +1214,30 @@ function buildAnnexure(dpos, files){
   [...nil.values()].forEach((o, i) => nilA.push([i + 1, o.partNo || "(not known)", o.partName, o.qty, [...o.arts].join(", "), o.n, o.photos.join(", ")]));
   sheet("Not in list", nilA, [5, 15, 34, 8, 20, 8, 60], { 3: qtyF }, 4);
 
+  const npA = title("Part no not found - counted by name + photo only (not counted against any part no)").concat([["#", "Part Name", "Qty counted", "Of which damaged", "Part nos in list with this name", "Their system qty", "Of these short (parts)", "Short qty", "Short value (₹)", "Article(s)", "Entries", "Photo file(s)", "Part nos in list"]]);
+  npnRows.forEach((o, i) => npA.push([i + 1, o.partName, o.qty, o.dmg || "", o.listN, o.listQ, o.shortN, o.shortQ, o.shortV, [...o.arts].join(", "), o.n, o.photos.join(", "), o.nos.slice(0, 40).join(", ") + (o.nos.length > 40 ? " …" : "")]));
+  npA.push(["", "Total", sum(npnRows, o => o.qty), sum(npnRows, o => o.dmg) || "", "", "", sum(npnRows, o => o.shortN), sum(npnRows, o => o.shortQ), r2(sum(npnRows, o => o.shortV)), "", "", "", ""]);
+  sheet("Part no not found", npA, [5, 34, 11, 10, 12, 11, 11, 10, 14, 20, 8, 50, 60], { 2: qtyF, 3: qtyF, 5: qtyF, 7: qtyF, 8: money }, 4);
+
+  const dA = title("Damaged - counted as damaged (list parts are included in Physical qty)").concat([["#", "Part No", "Part Name", "Damaged Qty", "In list", "Rate (₹)", "Value (₹)", "Article(s)", "Photo file(s)"]]);
+  [...dmgRows.values()].forEach((o, i) => dA.push([i + 1, o.partNo || "(no part no)", o.partName, o.qty, o.part ? "Y" : "N", o.part ? o.part.r : "", o.part ? r2(o.qty * o.part.r) : "", [...o.arts].join(", "), o.photos.join(", ")]));
+  dA.push(["", "Total", "", sum([...dmgRows.values()], o => o.qty), "", "", r2(sum([...dmgRows.values()], o => o.part ? o.qty * o.part.r : 0)), "", ""]);
+  sheet("Damaged", dA, [5, 15, 34, 11, 7, 11, 14, 20, 60], { 3: qtyF, 5: money, 6: money }, 4);
+
   const mA = title("Check - parts counted by more than one article (possible double count)").concat([["#", "Part No", "Part Name", "System Qty", "Physical Qty (total)", "Counted by"]]);
   multi.forEach(([k, a], i) => { const x = map.get(k); mA.push([i + 1, x.p, x.n, x.q, phys.get(k), [...a.entries()].map(([n, q]) => `${n} ${fmtQ(q)}`).join("; ")]); });
   sheet("Check - 2+ articles", mA, [5, 15, 34, 11, 16, 40], { 3: qtyF, 4: qtyF }, 4);
 
-  const allA = title("All parts - system vs physical").concat([["#", "Part No", "Part Name", "System Qty", "Physical Qty", "Difference", "Rate (₹)", "System Value (₹)", "Physical Value (₹)", "Difference (₹)", "Status"]]);
-  all.forEach((x, i) => allA.push([i + 1, x.p, x.n, x.q, x.phys, x.diff, x.r, r2(x.q * x.r), r2(x.phys * x.r), r2(x.diff * x.r), x.status]));
-  allA.push(["", "Total", "", dpos.qty, sum(all, x => x.phys), sum(all, x => x.diff), "", sysV, physV, r2(physV - sysV), ""]);
-  sheet("All parts", allA, [6, 15, 34, 11, 12, 11, 11, 15, 16, 14, 10], { 3: qtyF, 4: qtyF, 5: qtyF, 6: money, 7: money, 8: money, 9: money }, 4);
+  const allA = title("All parts - system vs physical").concat([["#", "Part No", "Part Name", "System Qty", "Physical Qty", "Difference", "Rate (₹)", "System Value (₹)", "Physical Value (₹)", "Difference (₹)", "Status", "Of which damaged"]]);
+  all.forEach((x, i) => allA.push([i + 1, x.p, x.n, x.q, x.phys, x.diff, x.r, r2(x.q * x.r), r2(x.phys * x.r), r2(x.diff * x.r), x.status, x.dmg || ""]));
+  allA.push(["", "Total", "", dpos.qty, sum(all, x => x.phys), sum(all, x => x.diff), "", sysV, physV, r2(physV - sysV), "", sum(all, x => x.dmg) || ""]);
+  sheet("All parts", allA, [6, 15, 34, 11, 12, 11, 11, 15, 16, 14, 10, 10], { 3: qtyF, 4: qtyF, 5: qtyF, 6: money, 7: money, 8: money, 9: money, 11: qtyF }, 4);
 
-  const eA = title("All count entries (merged)").concat([["#", "Entry ID", "Date", "Time", "Article", "Part No", "Part Name", "In list", "Qty", "Entered by", "Photo file", "From file"]]);
-  L.forEach((e, i) => eA.push([i + 1, e.eid, dmy(e.time), hhmm(e.time), e.article, e.partNo, e.partName, map.get(norm(e.partNo)) ? "Y" : "N", e.qty, e.how, e.photoName, e.srcFile]));
-  sheet("Entries", eA, [6, 20, 11, 6, 14, 15, 32, 7, 7, 10, 34, 40], { 8: qtyF }, 4);
+  const eA = title("All count entries (merged)").concat([["#", "Entry ID", "Date", "Time", "Article", "Part No", "Part Name", "In list", "Qty", "Entered by", "Photo file", "From file", "Damaged"]]);
+  L.forEach((e, i) => eA.push([i + 1, e.eid, dmy(e.time), hhmm(e.time), e.article, e.partNo || "(no part no)", e.partName, map.get(norm(e.partNo)) ? "Y" : "N", e.qty, e.how, e.photoName, e.srcFile, e.damaged ? "Y" : ""]));
+  sheet("Entries", eA, [6, 20, 11, 6, 14, 15, 32, 7, 7, 10, 34, 40, 8], { 8: qtyF }, 4);
 
-  return { data: XLSX.write(wb, { bookType: "xlsx", type: "array" }), stats: { sysV, physV, shortV, excV, nfN: nf.length, shortN: short.length, excN: excess.length, nilN: nil.size, multiN: multi.length, entries: L.length, tieOk, locs, fpWarn } };
+  return { data: XLSX.write(wb, { bookType: "xlsx", type: "array" }), stats: { sysV, physV, shortV, excV, nfN: nf.length, shortN: short.length, excN: excess.length, nilN: nil.size, npnN: npnRows.length, dmgQ: sum([...dmgRows.values()], o => o.qty), multiN: multi.length, entries: L.length, tieOk, locs, fpWarn } };
 }
 $("btnMerge").onclick = async () => {
   const fd = $("mDpos").files[0], fc = [...$("mCounts").files];
@@ -1153,7 +1251,7 @@ $("btnMerge").onclick = async () => {
     const loc = s.locs[0] || "location";
     download(new Blob([out.data], { type: XLSX_MIME }), fname(`Parts PV draft annexure - ${loc} - ${dmyShort(Date.now())}`) + ".xlsx");
     boxMsg("mergeMsg", s.tieOk && !s.fpWarn.length && s.locs.length < 2 ? "ok" : "warn",
-      `✓ ${s.entries} entries merged. Short ${inr(s.shortV)} (${s.shortN} parts, of which ${s.nfN} not found) · Excess ${inr(s.excV)} (${s.excN}) · Not in list ${s.nilN} · 2+ articles ${s.multiN}.`
+      `✓ ${s.entries} entries merged. Short ${inr(s.shortV)} (${s.shortN} parts, of which ${s.nfN} not found) · Excess ${inr(s.excV)} (${s.excN}) · Not in list ${s.nilN} · Part no not found ${s.npnN} · Damaged ${fmtQ(s.dmgQ)} pcs · 2+ articles ${s.multiN}.`
       + (s.tieOk ? "" : " Totals do NOT tie - check.") + (s.locs.length > 1 ? " Files from different locations!" : "") + (s.fpWarn.length ? " Some counts used a different stock file!" : ""));
   } catch (e) { boxMsg("mergeMsg", "bad", e.message); }
 };
@@ -1180,7 +1278,8 @@ window.__ppv = {
   readUrl: async (url) => { const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; }); const c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight; c.getContext("2d").drawImage(img, 0, 0); return readPhoto(c); },
   state: () => ({ S, rows: ROWS.length, parts: PARTS.length }),
   countWorkbook: () => buildCountWorkbook(),
-  parseDpos, readCountFile, mergeEntries, buildAnnexure, codeFromBarcode, matchCode, searchParts
+  noPno: () => $("btnNoPno").click(), save: () => $("btnCardSave").click(),
+  parseDpos, readCountFile, mergeEntries, buildAnnexure, codeFromBarcode, matchCode, searchParts, searchNames
 };
 boot();
 </script>
