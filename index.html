@@ -134,7 +134,7 @@ h2{font-size:15px;margin:0 0 10px}
           <p class="hint">Tap × to remove a location from this phone's list. Counts already made are not affected.</p>
         </div>
       </div>
-      <label for="dposFile">DPOS stock Excel (the NON MOVING sheet is used)</label>
+      <label for="dposFile">DPOS non-moving stock Excel</label>
       <input id="dposFile" type="file" accept=".xlsx,.xls,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel">
       <div class="msg info hidden" id="dposMsg"></div>
       <div id="hoWrap" class="hidden">
@@ -290,7 +290,7 @@ h2{font-size:15px;margin:0 0 10px}
 <script src="lib/zxing-reader.js"></script>
 <script>
 "use strict";
-const APP_VERSION = "v1.1 (08-Dec-2026)";
+const APP_VERSION = "v1.2 (09-Dec-2026)";
 /* No client or location names live in this file (it is hosted publicly). Each phone remembers what its user typed. */
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, "0");
@@ -377,33 +377,48 @@ function readWorkbook(file){
   });
 }
 function cellText(c){ if (!c) return ""; if (c.t === "n") return (c.w != null ? String(c.w) : String(c.v)).trim(); return String(c.v == null ? "" : c.v).trim(); }
-function parseDpos(wb, fileName){
-  const sh = wb.SheetNames.find(n => n.trim().toUpperCase() === "NON MOVING") || wb.SheetNames.find(n => /NON\s*-?\s*MOV/i.test(n));
-  if (!sh) throw new Error(`No "NON MOVING" sheet in ${fileName}. Attach the DPOS stock Excel.`);
-  const ws = wb.Sheets[sh]; if (!ws["!ref"]) throw new Error("The NON MOVING sheet is empty.");
+function findHeader(ws){
+  if (!ws || !ws["!ref"]) return null;
   const R = XLSX.utils.decode_range(ws["!ref"]);
-  let hr = -1, H = [];
-  for (let r = R.s.r; r <= Math.min(R.e.r, R.s.r + 20) && hr < 0; r++) {
+  for (let r = R.s.r; r <= Math.min(R.e.r, R.s.r + 20); r++) {
     const hs = []; for (let c = R.s.c; c <= R.e.c; c++) hs[c] = cellText(ws[XLSX.utils.encode_cell({ r, c })]).toUpperCase();
-    if (hs.includes("PART NO")) { hr = r; H = hs; }
+    if (hs.includes("PART NO")) return { R, hr: r, H: hs };
   }
-  if (hr < 0) throw new Error('Couldn\'t find the "PART NO" header in the NON MOVING sheet.');
+  return null;
+}
+/* v1.2: the raw DPOS download is one sheet ("Sheet1"); Moti Nagar's file had been split into NON MOVING / RUNNING by hand.
+   Use a sheet named NON MOVING if there is one, otherwise the first sheet that has the DPOS columns. */
+function parseDpos(wb, fileName){
+  const named = wb.SheetNames.find(n => n.trim().toUpperCase() === "NON MOVING") || wb.SheetNames.find(n => /NON\s*-?\s*MOV/i.test(n));
+  const sh = (named && findHeader(wb.Sheets[named])) ? named : wb.SheetNames.find(n => findHeader(wb.Sheets[n]));
+  if (!sh) throw new Error(`${fileName}: no sheet with a "PART NO" column. Attach the DPOS stock Excel.`);
+  const ws = wb.Sheets[sh], { R, hr, H } = findHeader(ws);
   const cP = H.indexOf("PART NO"), cN = H.indexOf("PART NAME"), cV = H.indexOf("VALUE"), cT = H.indexOf("TOT VALUE");
   const cQ = []; H.forEach((h, i) => { if (/\bQTY\b/.test(h)) cQ.push(i); });
-  if (cV < 0 || !cQ.length) throw new Error('The NON MOVING sheet has no "VALUE" or "QTY" columns - is this the DPOS stock file?');
-  const parts = [], seen = new Set(); let tq = 0, tv = 0, totMismatch = 0, dupes = 0;
+  if (cV < 0 || !cQ.length) throw new Error('Sheet "' + sh + '" has no "VALUE" or "QTY" columns - is this the DPOS stock file?');
+  /* v1.2: non-moving = stock older than 360 days = the "= 361 QTY" age bucket (Sahib, 09-Dec-2026).
+     Only parts with qty in that bucket go on the PV list, and that bucket is their system qty.
+     (In both files checked, every part sits in one age bucket only.) Files without that column: all QTY columns, as before. */
+  const c361 = H.findIndex(h => /361\s*QTY/.test(h));
+  const parts = [], seen = new Set(), paint = []; let tq = 0, tv = 0, totMismatch = 0, dupes = 0, all = 0, skipped = 0;
   for (let r = hr + 1; r <= R.e.r; r++) {
     const g = c => ws[XLSX.utils.encode_cell({ r, c })];
     const pn = cellText(g(cP)).toUpperCase(); if (!pn) continue;
-    const qty = cQ.reduce((s, c) => s + num(g(c) && g(c).v), 0), rate = num(g(cV) && g(cV).v);
+    all++;
+    const total = cQ.reduce((s, c) => s + num(g(c) && g(c).v), 0), rate = num(g(cV) && g(cV).v);
+    if (cT >= 0 && Math.abs(total * rate - num(g(cT) && g(cT).v)) > 1) totMismatch++;
+    const qty = c361 >= 0 ? num(g(c361) && g(c361).v) : total;
+    if (c361 >= 0 && !(qty > 0)) { skipped++; continue; }
     const name = cN >= 0 ? cellText(g(cN)) : "";
-    if (cT >= 0 && Math.abs(qty * rate - num(g(cT) && g(cT).v)) > 1) totMismatch++;
+    /* v1.2: bulk paint-material lines (PAINT001 "PAINTING MATERIALS" = 67,056 qty at Badli) can't be counted on a rack - left out, reported separately */
+    if (/^PAINT/.test(pn)) { paint.push({ p: pn, n: name, q: qty, r: rate }); continue; }
     if (seen.has(norm(pn))) dupes++; seen.add(norm(pn));
     parts.push({ p: pn, n: name, q: qty, r: rate });
     tq += qty; tv += qty * rate;
   }
-  if (!parts.length) throw new Error("No parts found in the NON MOVING sheet.");
-  return { file: fileName, sheet: sh, parts, count: parts.length, qty: r2(tq), value: r2(tv), totMismatch, dupes };
+  if (!parts.length) throw new Error(c361 >= 0 ? `No parts older than 360 days ("= 361 QTY") in sheet ${sh}.` : "No parts found in sheet " + sh + ".");
+  return { file: fileName, sheet: c361 >= 0 ? `${sh} · over 360 days` : sh, parts, count: parts.length, qty: r2(tq), value: r2(tv), totMismatch, dupes, all, skipped,
+           paint, paintValue: r2(paint.reduce((s, x) => s + x.q * x.r, 0)) };
 }
 const inr = v => "₹" + (Math.abs(v) >= 1e5 ? (v / 1e5).toFixed(2) + "L" : Math.round(v).toLocaleString("en-IN"));
 function dposLine(d){ return `${d.count.toLocaleString("en-IN")} parts · ${fmtQ(d.qty)} pcs · ${inr(d.value)}`; }
@@ -487,7 +502,9 @@ $("dposFile").onchange = async e => {
   try {
     const d = parseDpos(await readWorkbook(f), f.name); pickedDpos = d;
     const extra = (d.totMismatch ? ` · ${d.totMismatch} rows where qty × rate ≠ TOT VALUE` : "") + (d.dupes ? ` · ${d.dupes} repeated part nos` : "");
-    boxMsg("dposMsg", extra ? "warn" : "ok", `✓ ${d.sheet}: ${dposLine(d)}${extra}`);
+    const of = (d.skipped ? ` (of ${d.all.toLocaleString("en-IN")} parts in the file; newer stock left out)` : "")
+      + (d.paint.length ? ` · paint material left out: ${d.paint.length} line${d.paint.length > 1 ? "s" : ""}, ${inr(d.paintValue)}` : "");
+    boxMsg("dposMsg", extra ? "warn" : "ok", `✓ ${d.sheet}: ${dposLine(d)}${of}${extra}`);
   } catch (err) { boxMsg("dposMsg", "bad", err.message); }
 };
 $("hoFile").onchange = async e => {
@@ -1086,6 +1103,8 @@ function buildAnnexure(dpos, files){
     [`Not in the Non Moving list: ${nil.size} part(s), ${sum([...nil.values()], o => o.qty)} pcs (no value - no rate in DPOS). See sheet "Not in list".`],
     [`Parts counted by more than one article: ${multi.length}. See sheet "Check - 2+ articles" for possible double counting.`],
   ]);
+  if (dpos.paint && dpos.paint.length) S1.push([`Excluded - paint material (not countable on the rack): ${dpos.paint.map(x => `${x.p} ${x.n} qty ${fmtQ(x.q)} = ${inr(x.q * x.r)}`).join("; ")}.`]);
+  if (dpos.skipped) S1.push([`List = parts with stock older than 360 days ("= 361 QTY"): ${dpos.count} of ${dpos.all} parts in the DPOS file.`]);
   if (locs.length > 1) S1.push([`WARNING: the count files are from different locations: ${locs.join(", ")}.`]);
   if (fpWarn.length) S1.push([`WARNING: these count files were made on a different stock file: ${fpWarn.join(", ")}.`]);
   S1.push([], [`Draft made by Parts PV Scanner ${APP_VERSION} on ${dmy(Date.now())} ${hhmm(Date.now())}. Review before use; put into the firm's annexure format.`]);
